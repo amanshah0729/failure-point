@@ -1,0 +1,327 @@
+"""Trial runner: execute one perturbed rollout and record a trace.
+
+Design note on why this wraps LeRobot's env rather than replacing it. The
+observation pipeline for a VLA is fiddly -- key renaming, image orientation,
+state assembly, tokenization, normalization -- and getting any of it subtly
+wrong produces a policy that acts plausibly but fails, with no error. LeRobot's
+`make_env` + processor pipeline is known-good (verified at 16/20 on
+libero_spatial task 0), so we reuse it wholesale and inject perturbations by
+reaching into the underlying MuJoCo sim.
+
+Instrumentation is deliberately split by cost:
+
+  Free (every step): executed action, gripper command, end-effector position.
+    These give behavioral failure onset at full temporal resolution.
+
+  Cheap (every replan): the predicted action chunk. Consecutive chunks overlap,
+    so their disagreement measures whether the policy is changing its mind --
+    an uncertainty proxy that costs nothing because the chunk is computed
+    anyway.
+
+  Expensive (opt-in): K extra stochastic samples per replan for true chunk
+    disagreement. Off by default; a sweep enables it on a subset.
+
+`n_action_steps` is treated as a first-class experimental variable, not a
+constant. It swings success on this task from 40% to 100%, which makes it both
+a confound to control and an axis worth sweeping in its own right.
+"""
+
+from __future__ import annotations
+
+import random
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import torch
+
+
+@dataclass
+class Trace:
+    """Everything recorded from a single rollout."""
+
+    trial_key: str
+    axis: str
+    magnitude: float
+    seed: int
+    success: bool
+    steps: int
+    wall_time: float
+    # per-step (length == steps)
+    actions: np.ndarray
+    eef_pos: np.ndarray
+    gripper: np.ndarray
+    # per-replan
+    replan_steps: list[int] = field(default_factory=list)
+    chunk_shift: list[float] = field(default_factory=list)
+    chunk_disagreement: list[dict[str, float]] = field(default_factory=list)
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "trial_key": self.trial_key,
+            "axis": self.axis,
+            "magnitude": self.magnitude,
+            "seed": self.seed,
+            "success": self.success,
+            "steps": self.steps,
+            "wall_time": round(self.wall_time, 2),
+            "eef_path_len": float(
+                np.linalg.norm(np.diff(self.eef_pos, axis=0), axis=1).sum()
+            ) if len(self.eef_pos) > 1 else 0.0,
+            "action_l2_mean": float(np.linalg.norm(self.actions, axis=-1).mean())
+            if len(self.actions) else 0.0,
+            "gripper_frac_closed": float((self.gripper > 0).mean()) if len(self.gripper) else 0.0,
+            "chunk_shift_mean": float(np.mean(self.chunk_shift)) if self.chunk_shift else float("nan"),
+            "chunk_shift_max": float(np.max(self.chunk_shift)) if self.chunk_shift else float("nan"),
+        }
+
+
+class TrialRunner:
+    """Holds an env and policy across many trials.
+
+    Constructing either is slow (env ~2s, policy ~14s), so a sweep builds one
+    runner and calls `run` repeatedly. The env is rebuilt only when the task
+    changes.
+    """
+
+    def __init__(
+        self,
+        checkpoint: str = "HuggingFaceVLA/smolvla_libero",
+        suite: str = "libero_spatial",
+        task_id: int = 0,
+        device: str = "mps",
+        resolution: int = 256,
+        max_steps: int = 400,
+        n_action_steps: int = 20,
+    ) -> None:
+        from lerobot.envs.configs import LiberoEnv as LiberoEnvCfg
+        from lerobot.envs.factory import make_env, make_env_pre_post_processors
+        from lerobot.policies.factory import make_pre_post_processors
+        from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
+
+        self.suite, self.task_id = suite, task_id
+        self.max_steps, self.device = max_steps, device
+        self.n_action_steps = n_action_steps
+
+        self.env_cfg = LiberoEnvCfg(
+            task=suite, task_ids=[task_id],
+            observation_height=resolution, observation_width=resolution,
+            episode_length=max_steps,
+        )
+        envs = make_env(self.env_cfg, n_envs=1)
+        self.vec_env = envs[list(envs)[0]][task_id]
+
+        self.policy = SmolVLAPolicy.from_pretrained(checkpoint).to(device).eval()
+        self.policy.config.n_action_steps = n_action_steps
+        self.pre, self.post = make_pre_post_processors(
+            self.policy.config, checkpoint,
+            preprocessor_overrides={"device_processor": {"device": device}},
+        )
+        self.env_pre, self.env_post = make_env_pre_post_processors(
+            env_cfg=self.env_cfg, policy_cfg=self.policy.config
+        )
+        self._install_chunk_capture()
+
+    def _install_chunk_capture(self) -> None:
+        """Capture the full predicted chunk at each replan, for free.
+
+        The policy's public queue is truncated to `n_action_steps`, so
+        consecutive queues never overlap and cannot be compared. The underlying
+        `_get_action_chunk` returns the full horizon (50 steps), of which only
+        `n_action_steps` are executed. Wrapping it lets us compare the
+        overlapping tail of one prediction against the head of the next --
+        i.e. how much the policy revised its own plan -- without spending an
+        extra forward pass.
+        """
+        original = self.policy._get_action_chunk
+        self._last_chunk: np.ndarray | None = None
+
+        def wrapped(batch, noise=None, *a, **kw):
+            actions = original(batch, noise, *a, **kw)
+            try:
+                self._last_chunk = actions[0].detach().cpu().float().numpy()
+            except Exception:
+                self._last_chunk = None
+            return actions
+
+        self.policy._get_action_chunk = wrapped
+
+    # -- sim access ---------------------------------------------------------
+
+    def _sim(self) -> Any:
+        """The live MjSim underneath the vector env wrappers."""
+        sub = self.vec_env.envs[0]
+        inner = getattr(sub, "unwrapped", sub)._env
+        return inner.sim
+
+    def _reobserve(self, sub: Any) -> dict[str, Any] | None:
+        """Re-render after mutating the model.
+
+        The observation returned by reset() predates any scene perturbation, so
+        without this the first step of every perturbed episode is rendered from
+        the unperturbed scene. On short episodes that is a large fraction of the
+        rollout.
+        """
+        inner = getattr(sub, "unwrapped", sub)._env
+        try:
+            inner.sim.forward()
+            raw = inner.env._get_observations(force_update=True)
+            return getattr(sub, "unwrapped", sub)._format_raw_obs(raw)
+        except Exception:
+            return None
+
+    # -- rollout ------------------------------------------------------------
+
+    def run(
+        self,
+        perturbations: list[tuple[Any, Any]] | None = None,
+        seed: int = 0,
+        disagreement_samples: int = 0,
+        label: str = "control",
+    ) -> Trace:
+        from lerobot.envs.utils import add_envs_task, preprocess_observation
+        from lerobot.utils.constants import ACTION
+
+        perturbations = perturbations or []
+        # Global RNG seeding is required for reproducibility: robosuite's
+        # placement sampler draws from global state.
+        np.random.seed(seed); random.seed(seed); torch.manual_seed(seed)
+
+        obs, info = self.vec_env.reset(seed=seed)
+        sub = self.vec_env.envs[0]
+
+        # Scene perturbations must be applied AFTER reset -- reset restores the
+        # compiled model from XML and discards prior edits.
+        if perturbations:
+            sim = self._sim()
+            for pert, spec in perturbations:
+                pert.modify_sim(sim, spec)
+            fresh = self._reobserve(sub)
+            if fresh is not None:
+                obs = self._batch_like(fresh)
+
+        self.policy.reset()
+        actions, eefs, grips = [], [], []
+        replan_steps, chunk_shift, disagree = [], [], []
+        prev_chunk = None
+        success = False
+        t0 = time.time()
+
+        for step in range(self.max_steps):
+            o = preprocess_observation(obs)
+            o = add_envs_task(self.vec_env, o)
+            o = self.env_pre(o)
+            # Sensor perturbations act on the policy's view, after the env
+            # pipeline has produced tensors in training convention.
+            for pert, spec in perturbations:
+                o = self._apply_sensor(pert, spec, o)
+            o = self.pre(o)
+
+            is_replan = (step % self.n_action_steps) == 0
+            with torch.inference_mode():
+                action = self.policy.select_action(o)
+                if is_replan:
+                    chunk = self._peek_chunk()
+                    if chunk is not None:
+                        replan_steps.append(step)
+                        if prev_chunk is not None:
+                            ov = prev_chunk.shape[0] - self.n_action_steps
+                            if ov > 0:
+                                chunk_shift.append(float(np.abs(
+                                    prev_chunk[self.n_action_steps:] - chunk[:ov]
+                                ).mean()))
+                        prev_chunk = chunk
+                    if disagreement_samples >= 2:
+                        disagree.append(self._sample_disagreement(o, disagreement_samples))
+
+            a = self.env_post({ACTION: self.post(action)})[ACTION].to("cpu").numpy()
+            actions.append(a.reshape(-1).copy())
+            grips.append(float(a.reshape(-1)[-1]))
+            eefs.append(self._eef(sub))
+
+            obs, reward, terminated, truncated, info = self.vec_env.step(a)
+            if bool(np.any(info.get("is_success", False))) or float(np.max(reward)) > 0:
+                success = True
+                break
+            if np.any(terminated) or np.any(truncated):
+                break
+
+        axis = perturbations[0][1].axis.value if perturbations else "control"
+        mag = perturbations[0][1].magnitude if perturbations else 0.0
+        return Trace(
+            trial_key=f"{self.suite}/t{self.task_id}/{label}/s{seed}",
+            axis=axis, magnitude=mag, seed=seed,
+            success=success, steps=step + 1, wall_time=time.time() - t0,
+            actions=np.array(actions), eef_pos=np.array(eefs), gripper=np.array(grips),
+            replan_steps=replan_steps, chunk_shift=chunk_shift,
+            chunk_disagreement=disagree,
+            meta={"n_action_steps": self.n_action_steps},
+        )
+
+    # -- helpers ------------------------------------------------------------
+
+    @classmethod
+    def _batch_like(cls, d: dict[str, Any]) -> dict[str, Any]:
+        """Add the leading env dimension a 1-env VectorEnv would supply.
+
+        `robot_state` nests two levels deep (eef/gripper/joints -> arrays), so
+        this recurses. Batching only the top level yields object-dtype arrays
+        that fail opaquely inside torch.from_numpy.
+        """
+        out: dict[str, Any] = {}
+        for k, v in d.items():
+            if isinstance(v, dict):
+                out[k] = cls._batch_like(v)
+            else:
+                arr = np.asarray(v)
+                out[k] = arr[None] if arr.dtype != object else arr
+        return out
+
+    @staticmethod
+    def _apply_sensor(pert: Any, spec: Any, o: dict[str, Any]) -> dict[str, Any]:
+        """Route image tensors through a perturbation's observation hook."""
+        keys = [k for k in o if k.startswith("observation.images.")]
+        if not keys:
+            return o
+        as_np = {k: o[k].detach().cpu().numpy() for k in keys}
+        # (B,C,H,W) -> (H,W,C) for the numpy hooks, then back.
+        conv = {k: np.transpose(v[0], (1, 2, 0)) for k, v in as_np.items()}
+        out = pert.modify_observation(conv, spec)
+        for k in keys:
+            arr = np.transpose(out[k], (2, 0, 1))[None]
+            o[k] = torch.from_numpy(np.ascontiguousarray(arr)).to(o[k].device, o[k].dtype)
+        return o
+
+    def _peek_chunk(self) -> np.ndarray | None:
+        """The full chunk captured by `_install_chunk_capture` at this replan."""
+        return self._last_chunk
+
+    def _sample_disagreement(self, o: dict[str, Any], k: int) -> dict[str, float]:
+        from faultline.instrument.signals import chunk_disagreement
+        chunks = []
+        for _ in range(k):
+            self.policy.reset()
+            self.policy.select_action(o)
+            c = self._peek_chunk()
+            if c is not None:
+                chunks.append(c)
+        if len(chunks) < 2:
+            return {}
+        n = min(c.shape[0] for c in chunks)
+        return chunk_disagreement(np.stack([c[:n] for c in chunks]))
+
+    @staticmethod
+    def _eef(sub: Any) -> np.ndarray:
+        try:
+            inner = getattr(sub, "unwrapped", sub)._env
+            return np.asarray(inner.env.robots[0]._hand_pos, dtype=float).reshape(3)
+        except Exception:
+            return np.zeros(3)
+
+    def close(self) -> None:
+        try:
+            self.vec_env.close()
+        except Exception:
+            pass

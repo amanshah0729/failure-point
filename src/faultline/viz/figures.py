@@ -1,0 +1,171 @@
+"""Figure generation for a robustness sweep.
+
+Form choice: small multiples rather than six overlaid series. With six axes on
+one plot, color has to carry identity and the lines cross constantly; faceted
+panels put identity in the panel title, which frees color to encode the thing
+that actually matters (whether a point is distinguishable from control).
+
+Palette is two categorical slots plus neutral ink, validated for both light and
+dark surfaces (CVD ΔE 21.6 light / 19.2 dark, all contrast >= 3:1). Significance
+is double-encoded -- color AND a filled marker AND an asterisk -- so it never
+rests on hue alone.
+
+These render to PNG for the README. A README figure is static by nature, so the
+hover layer the interaction guidance calls for does not apply; the numbers are
+also emitted as a Markdown table so the data is readable without the image.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+from faultline.analysis.profile import Profile
+
+# Validated categorical slots (light mode) + neutral ink.
+BLUE = "#2a78d6"
+RED = "#e34948"
+INK = "#0b0b0b"
+INK_2 = "#52514e"
+MUTED = "#8a8a85"
+GRID = "#e3e3df"
+SURFACE = "#fcfcfb"
+
+
+def _style(ax: plt.Axes) -> None:
+    """Recessive axes: the data should be the darkest thing in the panel."""
+    ax.set_facecolor(SURFACE)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(GRID)
+        ax.spines[side].set_linewidth(1.0)
+    ax.tick_params(colors=INK_2, labelsize=8, length=3, width=1.0)
+    ax.grid(True, axis="y", color=GRID, linewidth=0.8, alpha=0.9)
+    ax.set_axisbelow(True)
+
+
+def degradation_grid(p: Profile, out: Path, title: str = "") -> Path:
+    axes_names = [a for a, _ in p.ranked()]
+    ncol = 3
+    nrow = int(np.ceil(len(axes_names) / ncol))
+    fig, axs = plt.subplots(nrow, ncol, figsize=(11.5, 3.2 * nrow), sharey=True)
+    fig.patch.set_facecolor(SURFACE)
+    axs = np.atleast_1d(axs).ravel()
+
+    c_lo, c_hi = p.control.ci
+    for ax, name in zip(axs, axes_names):
+        _style(ax)
+        cells = p.curve(name)
+        x = [0.0] + [c.magnitude for c in cells]
+        y = [p.control.rate] + [c.rate for c in cells]
+        lo = [c_lo] + [c.ci[0] for c in cells]
+        hi = [c_hi] + [c.ci[1] for c in cells]
+
+        # Control reference: a horizontal band, so "did it leave the baseline?"
+        # is answered by geometry rather than by comparing two numbers.
+        ax.axhspan(c_lo, c_hi, color=MUTED, alpha=0.13, lw=0)
+        ax.axhline(p.control.rate, color=MUTED, lw=1.4, ls=(0, (4, 3)), zorder=2)
+
+        ax.fill_between(x, lo, hi, color=BLUE, alpha=0.15, lw=0, zorder=3)
+        ax.plot(x, y, color=BLUE, lw=2.0, zorder=4, solid_capstyle="round")
+
+        for c in cells:
+            sig = p.significant_drop(c)
+            ax.plot([c.magnitude], [c.rate], marker="o", ms=8 if sig else 7,
+                    mfc=RED if sig else SURFACE, mec=RED if sig else BLUE,
+                    mew=2.0, zorder=5)
+            if sig:
+                ax.annotate("*", (c.magnitude, c.rate), textcoords="offset points",
+                            xytext=(0, 9), ha="center", color=RED,
+                            fontsize=15, fontweight="bold", zorder=6)
+
+        frag = p.fragility(name)
+        ax.set_title(f"{name}   ({frag:+.0%})", fontsize=11, color=INK,
+                     fontweight="600", loc="left", pad=8)
+        ax.set_xlim(-0.06, 1.06)
+        ax.set_ylim(-0.04, 1.04)
+        ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
+        ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+        ax.set_yticklabels(["0%", "25%", "50%", "75%", "100%"])
+
+    for ax in axs[len(axes_names):]:
+        ax.set_visible(False)
+    for ax in axs[: len(axes_names)]:
+        ax.set_xlabel("perturbation magnitude", fontsize=9, color=INK_2)
+    axs[0].set_ylabel("task success rate", fontsize=9, color=INK_2)
+
+    head = title or "Robustness profile — SmolVLA on LIBERO-spatial task 0"
+    fig.suptitle(head, fontsize=13.5, color=INK, fontweight="700", x=0.012, ha="left", y=0.995)
+    fig.text(0.012, 0.945,
+             f"Dashed line + band = control ({p.control.successes}/{p.control.n}, "
+             f"Wilson 95% CI).  Red * = cell interval disjoint from control.  "
+             f"Panel label shows mean drop vs control.",
+             fontsize=9, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
+def fragility_ranking(p: Profile, out: Path) -> Path:
+    ranked = p.ranked()
+    names = [n for n, _ in ranked][::-1]
+    vals = [v for _, v in ranked][::-1]
+
+    fig, ax = plt.subplots(figsize=(7.6, 0.52 * len(names) + 1.9))
+    fig.patch.set_facecolor(SURFACE)
+    _style(ax)
+    ax.grid(False, axis="y"); ax.grid(True, axis="x", color=GRID, linewidth=0.8)
+
+    # A single measure with a meaningful zero: bars, diverging around 0 by sign.
+    colors = [RED if v > 0.25 else BLUE for v in vals]
+    ax.barh(names, vals, color=colors, height=0.58, zorder=3)
+    ax.axvline(0, color=INK_2, lw=1.2, zorder=4)
+
+    for n, v in zip(names, vals):
+        off = 0.008 if v >= 0 else -0.008
+        ax.annotate(f"{v:+.0%}", (v, n), xytext=(4 if v >= 0 else -4, 0),
+                    textcoords="offset points", va="center",
+                    ha="left" if v >= 0 else "right", fontsize=9.5, color=INK)
+
+    ax.set_xlabel("mean success drop vs control  (higher = more fragile)",
+                  fontsize=9, color=INK_2)
+    ax.set_title("Which perturbation axis breaks the policy?", fontsize=12.5,
+                 color=INK, fontweight="700", loc="left", pad=10)
+    lim = max(0.05, max(abs(min(vals)), abs(max(vals))) * 1.25)
+    ax.set_xlim(min(-0.08, -lim * 0.5), lim)
+    fig.tight_layout()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
+def markdown_table(p: Profile) -> str:
+    """Same numbers as the figure, readable without the image."""
+    mags = sorted({c.magnitude for c in p.cells})
+    lines = [
+        f"Control: **{p.control.successes}/{p.control.n} = {p.control.rate:.0%}** "
+        f"(Wilson 95% CI {p.control.ci[0]:.0%}–{p.control.ci[1]:.0%})",
+        "",
+        "| axis | " + " | ".join(f"{m:.2f}" for m in mags) + " | fragility |",
+        "|---|" + "---|" * (len(mags) + 1),
+    ]
+    for axis, frag in p.ranked():
+        by = {c.magnitude: c for c in p.curve(axis)}
+        star = " \\*"
+        cells = []
+        for m in mags:
+            c = by.get(m)
+            cells.append("–" if c is None
+                         else f"{c.rate:.0%}" + (star if p.significant_drop(c) else ""))
+        lines.append(f"| `{axis}` | " + " | ".join(cells) + f" | **{frag:+.0%}** |")
+    lines += ["", "\\* Wilson 95% interval disjoint from control."]
+    return "\n".join(lines)

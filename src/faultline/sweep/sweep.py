@@ -1,0 +1,158 @@
+"""Sweep driver: run a grid of perturbed trials, resumably.
+
+Trials are appended to a JSONL manifest as they complete and the run is keyed
+by `(axis, magnitude, seed)`, so re-invoking skips finished work. That matters
+for two reasons: long runs get interrupted, and a partially-complete sweep is
+still analyzable rather than being lost.
+
+Per-trial arrays (actions, end-effector path, replan shifts) go to a compressed
+npz beside the manifest. The manifest alone is enough for degradation curves;
+the arrays are needed for onset analysis.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from faultline.perturb.base import Axis, PerturbationSpec
+from faultline.perturb.scene import CameraPose, Lighting, Texture
+from faultline.perturb.sensor import Brightness, GaussianNoise, MotionBlur
+from faultline.sweep.runner import TrialRunner
+
+# Axis name -> perturbation instance. Camera is bound to LIBERO's third-person
+# camera; the wrist camera is deliberately left untouched so that camera-pose
+# results isolate the exocentric view.
+AXES = {
+    "camera": CameraPose("agentview"),
+    "lighting": Lighting(),
+    "texture": Texture(),
+    "noise": GaussianNoise(),
+    "blur": MotionBlur(),
+    "brightness": Brightness(),
+}
+
+DEFAULT_MAGNITUDES = (0.25, 0.5, 0.75, 1.0)
+
+
+@dataclass
+class SweepConfig:
+    out_dir: Path
+    axes: tuple[str, ...] = ("camera", "lighting", "texture", "noise", "blur", "brightness")
+    magnitudes: tuple[float, ...] = DEFAULT_MAGNITUDES
+    seeds: tuple[int, ...] = tuple(range(10))
+    n_action_steps: int = 20
+    max_steps: int = 400
+    suite: str = "libero_spatial"
+    task_id: int = 0
+
+    def trials(self) -> list[tuple[str, float, int]]:
+        """Control first: the envelope it defines is needed to read everything else."""
+        out: list[tuple[str, float, int]] = [("control", 0.0, s) for s in self.seeds]
+        for axis in self.axes:
+            for mag in self.magnitudes:
+                for seed in self.seeds:
+                    out.append((axis, mag, seed))
+        return out
+
+
+def _key(axis: str, mag: float, seed: int) -> str:
+    return f"{axis}@{mag:.2f}#{seed}"
+
+
+def load_done(manifest: Path) -> set[str]:
+    if not manifest.exists():
+        return set()
+    done = set()
+    for line in manifest.read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            done.add(json.loads(line)["key"])
+        except Exception:
+            continue
+    return done
+
+
+def run_sweep(cfg: SweepConfig, budget_seconds: float = 540.0, verbose: bool = True) -> dict:
+    """Run pending trials until the time budget is spent.
+
+    The budget exists so this can be driven from an environment that caps
+    single-invocation runtime; call repeatedly to finish the grid.
+    """
+    cfg.out_dir.mkdir(parents=True, exist_ok=True)
+    manifest = cfg.out_dir / "trials.jsonl"
+    arrays_dir = cfg.out_dir / "arrays"
+    arrays_dir.mkdir(exist_ok=True)
+
+    done = load_done(manifest)
+    pending = [t for t in cfg.trials() if _key(*t) not in done]
+    if not pending:
+        return {"status": "complete", "done": len(done), "pending": 0}
+
+    runner = TrialRunner(
+        suite=cfg.suite, task_id=cfg.task_id,
+        n_action_steps=cfg.n_action_steps, max_steps=cfg.max_steps,
+    )
+    t_start = time.time()
+    ran = 0
+    try:
+        for axis, mag, seed in pending:
+            if time.time() - t_start > budget_seconds:
+                break
+            perts = []
+            if axis != "control":
+                p = AXES[axis]
+                perts = [(p, PerturbationSpec(axis=p.axis, magnitude=mag, seed=seed))]
+            trace = runner.run(perturbations=perts, seed=seed, label=f"{axis}@{mag:.2f}")
+
+            key = _key(axis, mag, seed)
+            rec = trace.summary()
+            rec.update({"key": key, "axis_name": axis, "n_action_steps": cfg.n_action_steps})
+            if axis != "control":
+                rec["describes"] = AXES[axis].describe(perts[0][1])
+            with manifest.open("a") as f:
+                f.write(json.dumps(rec) + "\n")
+            np.savez_compressed(
+                arrays_dir / f"{key.replace('/', '_')}.npz",
+                actions=trace.actions, eef=trace.eef_pos, gripper=trace.gripper,
+                replan_steps=np.array(trace.replan_steps),
+                chunk_shift=np.array(trace.chunk_shift),
+            )
+            ran += 1
+            if verbose:
+                print(f"  [{len(done)+ran}/{len(done)+len(pending)}] {key:24s} "
+                      f"success={str(trace.success):5s} steps={trace.steps:3d} "
+                      f"({trace.wall_time:.1f}s)", flush=True)
+    finally:
+        runner.close()
+
+    remaining = len(pending) - ran
+    return {
+        "status": "complete" if remaining == 0 else "partial",
+        "done": len(done) + ran, "pending": remaining,
+        "elapsed": round(time.time() - t_start, 1),
+    }
+
+
+if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="runs/sweep01")
+    ap.add_argument("--budget", type=float, default=540.0)
+    ap.add_argument("--seeds", type=int, default=10)
+    ap.add_argument("--axes", default="camera,lighting,texture,noise,blur,brightness")
+    args = ap.parse_args()
+
+    cfg = SweepConfig(
+        out_dir=Path(args.out),
+        axes=tuple(a for a in args.axes.split(",") if a),
+        seeds=tuple(range(args.seeds)),
+    )
+    print(json.dumps(run_sweep(cfg, budget_seconds=args.budget)))

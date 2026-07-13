@@ -47,6 +47,12 @@ datasets/
 .cache/
 ~/.cache/huggingface/
 
+# Vendored upstream (recreated by scripts/setup_macos.sh)
+third_party/
+
+# Rollout outputs: regenerable and large. Figures kept for the README go in docs/.
+artifacts/
+
 # OS / editor
 .DS_Store
 .idea/
