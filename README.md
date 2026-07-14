@@ -14,32 +14,42 @@ SmolVLA (450M, LIBERO-finetuned) on `libero_spatial` task 0. **750 rollouts, n=3
 
 ![Robustness profile](docs/figures/robustness_profile.png)
 
-Control: **20/30 = 67%** (Wilson 95% CI 49%–81%)
+Control: **23/30 = 77%** (Wilson 95% CI 59%–88%)
 
 | axis | 0.25 | 0.50 | 0.75 | 1.00 | fragility | best p (Holm) |
 |---|---|---|---|---|---|---|
-| `camera` | 50% | 43% | **23%** | **10%** | **+35%** | **0.0001** |
-| `noise` | 70% | 40% | 43% | 33% | **+20%** | 0.21 |
-| `blur` | 67% | 43% | 43% | 37% | **+19%** | 0.40 |
-| `texture` | 70% | 63% | 50% | 53% | **+7%** | 1.00 |
-| `brightness` | 73% | 70% | 70% | 57% | **-1%** | 1.00 |
-| `lighting` | 67% | 70% | 73% | 77% | **-5%** | 1.00 |
+| `camera` | 53% | 53% | **33%** | **23%** | **+36%** | **0.0009** |
+| `blur` | 63% | 50% | 53% | **37%** | **+26%** | **0.0394** |
+| `noise` | 83% | 70% | 50% | **33%** | **+18%** | **0.0184** |
+| `texture` | 87% | 63% | 60% | 50% | **+12%** | 0.60 |
+| `brightness` | 77% | 73% | 53% | 63% | **+10%** | 0.88 |
+| `lighting` | 73% | 80% | 70% | 83% | **+0%** | 1.00 |
 
-One-sided Fisher exact test vs control, Holm-corrected across all 24 cells. **Bold** = significant at α=0.05.
+One-sided Fisher exact test vs control, Holm-corrected across all 24 cells. **Bold** = significant at alpha=0.05.
 
-**Camera pose is the dominant fragility, and the only axis that survives correction.** Success collapses monotonically 67% → 10% as the third-person camera moves up to 20° / 10cm. This independently reproduces the [VLATest](https://arxiv.org/abs/2409.12894) finding that small viewpoint shifts are catastrophic for VLAs.
+### The pattern: geometry breaks it, appearance does not
 
-**Lighting does nothing at all** — success is flat-to-slightly-rising across the full ladder (67% → 77%). A policy that collapses under a modest camera shift is entirely unbothered by a 60% change in illumination and a 25° shift in light direction.
+The three axes that reach significance all degrade **spatial information**:
 
-That asymmetry is the actionable result. Deciding where to spend a data-collection budget, this says camera randomization buys far more than lighting randomization — with evidence rather than intuition.
+- `camera` — moves the viewpoint, so every learned spatial relation shifts
+- `blur` — destroys high-frequency detail, smearing object boundaries
+- `noise` — corrupts local structure
+
+The three that show **no** significant effect all change **appearance while preserving geometry**:
+
+- `lighting` — 60% intensity change, 25° direction change, colour cast → **+0% fragility, literally flat** (73/80/70/83%)
+- `brightness` — ±40% exposure → no effect
+- `texture` — recolouring surfaces → no effect
+
+So this policy is essentially **invariant to photometric variation and fragile to geometric degradation**. That is a more useful statement than "camera is worst," and it has a concrete implication: for this class of policy, domain randomisation over lighting and colour is close to wasted effort, while viewpoint augmentation is where the robustness budget belongs.
+
+It also matches the architecture. SmolVLA's vision encoder is a pretrained VLM backbone trained on internet images under wildly varying illumination — photometric invariance comes for free. Nothing in that pretraining teaches it that a 15° camera shift preserves the scene.
 
 ### What this result is not
 
-`noise` and `blur` show consistent moderate degradation (+20%, +19% fragility) and **neither is significant** after correction. `noise@1.00` has raw p=0.0097, which reads as a finding until you account for having tested 24 cells; Holm-adjusted it is p=0.21. They are reported so the null result is visible, not to imply an ordering.
+`texture` and `brightness` show visible dips that do **not** survive correction. `camera@0.25` and `@0.50` sit at raw p=0.052, tantalisingly close and **not** significant — a good example of why the correction matters, since eyeballing the curve suggests a clean monotonic collapse from the very first magnitude.
 
-The value of running at n=30 is visible in what changed: at n=10, `texture` measured +12% fragility. At n=30 it is +7%. That drop is regression to the mean, and it is why the earlier version of this table should not have been trusted.
-
-Simulation only, single task, single policy. This measures sim robustness, not real-world robustness.
+Single task, single policy, simulation only. This measures sim robustness, not real-world robustness. Whether the geometry-vs-appearance split generalises across tasks is the next experiment, not an established result.
 
 ---
 
