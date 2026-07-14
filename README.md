@@ -63,16 +63,21 @@ Three things found *while building the harness*, each of which silently corrupts
 
 **3. Installing the wrong LIBERO package changes what the policy sees.** The original GitHub LIBERO renders an olive table and a green robot; the training data has dark wood and a white Franka. The policy is then evaluated far out of distribution and nothing reports a problem. `lerobot[libero]` depends on the maintained `hf-libero` fork, which pulls correct assets.
 
-A fourth, on the policy side: **`n_action_steps` swings success on this task from 40% to 100%.** It is an inference-time default most evaluations never report.
+A fourth, on the policy side: **executing the full predicted action chunk costs ~27 points of success.**
 
-| replan every | success (n=10) |
-|---|---|
-| 5 steps | 5/10 |
-| 10 steps | 6/10 |
-| **20 steps** | **10/10** |
-| 50 steps | 4/10 |
+![Replanning horizon](docs/figures/replan_ladder.png)
 
-Re-planning *more often* makes the policy substantially worse. For a flow-matching policy each replan resamples noise, so frequent replanning produces incoherent, self-interrupting trajectories. Any reported LIBERO number is only interpretable alongside this setting.
+`n_action_steps` controls how many actions the policy executes from each 50-step predicted chunk before re-running inference. 320 rollouts across 3 tasks, 20 per cell:
+
+| n_action_steps | 1 | 5 | 10 | 20 | 30 | 50 |
+|---|---|---|---|---|---|---|
+| pooled success | 70% | 70% | 68% | 70% | 62% | **43%** |
+
+Performance is **flat from n=1 through n=20**, declines at 30, and collapses at 50 — where the policy commits to its entire 2.5-second plan before looking again. The effect is consistent: n=50 is the worst setting on all three tasks (50%, 55%, 25%), and the best-vs-worst spread within each task is significant (Fisher p = 0.048, 0.041, 0.005).
+
+Mechanistically this is the expected direction: a chunk predicted at time *t* is conditioned on the scene at time *t*, and by step 50 the world has moved on. What is not obvious is that the penalty is negligible up to n=20 and then severe — you get the 20x compute saving of chunked execution almost for free, right up until you don't.
+
+The practical consequence: `n_action_steps` is an inference-time default, rarely reported, that moves a LIBERO number by 27 points. Two labs quoting results at different settings are not comparable and have no way to notice.
 
 Each of these produces wrong numbers instead of an error. Closing that gap is what the project is for.
 

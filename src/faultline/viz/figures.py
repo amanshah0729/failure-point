@@ -187,3 +187,71 @@ def markdown_table(p: Profile) -> str:
         f"{len(pv) if pv else 0} cells. **Bold** = significant at alpha=0.05.",
     ]
     return "\n".join(lines)
+
+
+def replan_ladder(summary: dict, out: Path, seeds_per_cell: int = 20) -> Path:
+    """Success vs replanning horizon, per task plus pooled.
+
+    Two panels rather than one: per-task curves show whether the effect is
+    consistent, and the pooled curve shows the effect size once task-level
+    noise is averaged out. Showing only the pooled curve would hide
+    disagreement between tasks; showing only per-task curves invites reading
+    noise as structure at n=20 per cell.
+    """
+    from faultline.analysis.profile import wilson_interval
+
+    ladder = sorted({n for d in summary.values() for n in d})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    fig.patch.set_facecolor(SURFACE)
+
+    _style(ax1)
+    for i, (task, d) in enumerate(sorted(summary.items())):
+        xs = [n for n in ladder if n in d]
+        ys = [d[n][0] / d[n][1] for n in xs]
+        ax1.plot(xs, ys, marker="o", ms=6, lw=1.8, color=BLUE,
+                 alpha=1.0 - 0.22 * i, label=f"task {task}", zorder=4)
+        ax1.annotate(f"task {task}", (xs[-1], ys[-1]), xytext=(6, 0),
+                     textcoords="offset points", fontsize=9, color=INK_2, va="center")
+    ax1.set_xscale("log")
+    ax1.set_xticks(ladder); ax1.set_xticklabels([str(n) for n in ladder])
+    ax1.set_ylim(0, 1.02)
+    ax1.set_yticks([0, .25, .5, .75, 1.0]); ax1.set_yticklabels(["0%", "25%", "50%", "75%", "100%"])
+    ax1.set_xlabel("n_action_steps  (actions executed per replan)", fontsize=9, color=INK_2)
+    ax1.set_ylabel("task success rate", fontsize=9, color=INK_2)
+    ax1.set_title("Per task", fontsize=11, color=INK, fontweight="700", loc="left", pad=8)
+
+    _style(ax2)
+    xs, ys, los, his = [], [], [], []
+    for n in ladder:
+        a = sum(d[n][0] for d in summary.values() if n in d)
+        b = sum(d[n][1] for d in summary.values() if n in d)
+        if b == 0:
+            continue
+        lo, hi = wilson_interval(a, b)
+        xs.append(n); ys.append(a / b); los.append(lo); his.append(hi)
+    ax2.fill_between(xs, los, his, color=BLUE, alpha=0.15, lw=0, zorder=3)
+    ax2.plot(xs, ys, marker="o", ms=7, lw=2.2, color=BLUE, zorder=4)
+    worst = int(np.argmin(ys))
+    ax2.plot([xs[worst]], [ys[worst]], marker="o", ms=9, mfc=RED, mec=RED, zorder=5)
+    ax2.annotate(f"{ys[worst]:.0%}", (xs[worst], ys[worst]), xytext=(0, -18),
+                 textcoords="offset points", ha="center", fontsize=10,
+                 color=RED, fontweight="bold")
+    ax2.set_xscale("log")
+    ax2.set_xticks(xs); ax2.set_xticklabels([str(n) for n in xs])
+    ax2.set_ylim(0, 1.02)
+    ax2.set_yticks([0, .25, .5, .75, 1.0]); ax2.set_yticklabels(["0%", "25%", "50%", "75%", "100%"])
+    ax2.set_xlabel("n_action_steps", fontsize=9, color=INK_2)
+    ax2.set_title("Pooled (Wilson 95% CI)", fontsize=11, color=INK,
+                  fontweight="700", loc="left", pad=8)
+
+    fig.suptitle("Replanning horizon vs success — SmolVLA on LIBERO-spatial",
+                 fontsize=13, color=INK, fontweight="700", x=0.012, ha="left", y=1.0)
+    fig.text(0.012, 0.935,
+             f"{seeds_per_cell} rollouts per cell. Executing the full 50-step chunk before "
+             f"replanning is worst on every task.",
+             fontsize=9, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out
