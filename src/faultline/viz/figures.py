@@ -326,3 +326,60 @@ def cross_task_replication(per_task: dict, out: Path, magnitude: float = 1.0) ->
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def representation_vs_behaviour(rows: list[tuple[str, float, float]], out: Path) -> Path:
+    """Perceptual damage (x) against behavioural damage (y), one point per axis.
+
+    A scatter rather than two bar charts because the claim is about the
+    *relationship* between the two quantities -- specifically that it is weak,
+    and that one axis sits far off any trend. Bars would show the values and
+    hide the dissociation.
+
+    `rows` is (axis, representation_shift, success_drop).
+    """
+    xs = np.array([r[1] for r in rows])
+    ys = np.array([r[2] for r in rows]) * 100
+
+    fig, ax = plt.subplots(figsize=(8.4, 5.4))
+    fig.patch.set_facecolor(SURFACE)
+    _style(ax)
+
+    # Reference: where points would sit if damage were proportional to
+    # perceptual change, anchored on the noise axis.
+    ref_i = int(np.argmax(xs))
+    slope = ys[ref_i] / xs[ref_i]
+    gx = np.linspace(0, xs.max() * 1.15, 50)
+    ax.plot(gx, slope * gx, color=MUTED, lw=1.3, ls=(0, (4, 3)), zorder=2)
+    ax.annotate("if damage tracked perception", (gx[-1], slope * gx[-1]),
+                xytext=(-8, 10), textcoords="offset points", ha="right",
+                fontsize=9, color=MUTED, style="italic")
+
+    for (name, x, y) in rows:
+        y = y * 100
+        # Red = far above the reference line, i.e. more damage than perceptual
+        # change accounts for.
+        outlier = y < slope * x - 18
+        ax.plot([x], [y], marker="o", ms=11,
+                mfc=RED if outlier else BLUE, mec=SURFACE, mew=1.8, zorder=5)
+        ax.annotate(name, (x, y), xytext=(11, -3), textcoords="offset points",
+                    fontsize=10, color=RED if outlier else INK,
+                    fontweight="700" if outlier else "400", zorder=6)
+
+    ax.axhline(0, color=INK_2, lw=1.0, zorder=3)
+    ax.set_xlabel("perceptual damage  —  vision-tower representation shift (cosine distance)",
+                  fontsize=9.5, color=INK_2)
+    ax.set_ylabel("behavioural damage  —  success drop (pts)", fontsize=9.5, color=INK_2)
+    ax.set_xlim(-0.003, xs.max() * 1.18)
+    ax.set_ylim(min(ys.min() * 1.2, -65), 12)
+    ax.set_title("Perceptual damage does not explain behavioural damage",
+                 fontsize=13, color=INK, fontweight="700", loc="left", pad=10)
+    fig.text(0.012, 0.905,
+             "camera shifts the visual representation less than half as much as brightness, "
+             "and costs 7x the success rate.",
+             fontsize=9.5, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out

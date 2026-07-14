@@ -35,6 +35,32 @@ The effect sizes are not subtle. A 20°/10cm camera shift costs 56 points of suc
 
 It also has a mechanistic explanation that predicts the result rather than describing it. SmolVLA's vision encoder is a pretrained VLM backbone trained on internet images spanning every imaginable lighting condition — photometric invariance is inherited for free. Nothing in that pretraining teaches it that a scene viewed 15° to the left is the same scene, because the action head learned spatial grounding from a few thousand demonstrations at one fixed camera pose.
 
+### Two different failure modes hide inside "fragile"
+
+A cheap mechanistic probe splits the three harmful axes into two kinds. For a fixed scene, capture the vision tower's output under control and under each perturbation, and measure how far the visual representation moved:
+
+![Perception vs behaviour](docs/figures/perception_vs_behaviour.png)
+
+| axis | representation shift | success drop | damage per unit shift |
+|---|---|---|---|
+| `noise` | 0.0629 | −43 | 680 |
+| `blur` | 0.0320 | −52 | 1,616 |
+| `brightness` | 0.0237 | −8 | 328 |
+| `texture` | 0.0181 | −17 | 953 |
+| **`camera`** | **0.0107** | **−56** | **5,251** |
+| `lighting` | 0.0043 | +1 | — |
+
+**Camera shifts the visual representation less than half as much as brightness, and costs 7× the success rate.** Per unit of perceptual change it is 3× more destructive than blur and 8× more than noise. Across the six axes, perceptual damage and behavioural damage are essentially uncorrelated (Pearson r = −0.40, p = 0.43 — underpowered at six points, so the within-comparison above is the real evidence).
+
+That dissociation separates two failure modes that a success-rate table lumps together:
+
+- **Perceptual corruption** — `noise`, `blur`. The representation moves a lot; the model genuinely cannot see the scene properly.
+- **Grounding failure** — `camera`. The representation barely moves. The model sees the scene *fine*; it maps what it sees to the wrong actions.
+
+This matters because the two need different fixes. Denoising or deblurring the input addresses the first and would do nothing for the second; only viewpoint augmentation or explicit camera-frame conditioning addresses the second.
+
+**Caveat, and it is a real one.** The representation is mean-pooled over visual tokens, which deliberately discards *where* things are and keeps *what* is present. Camera shift preserves content and changes layout, so a layout-insensitive measure showing a small shift is partly true by construction. The honest reading is narrower than "the encoder is invariant to viewpoint": it is that **the scene content the encoder extracts is nearly unchanged, so the damage must enter downstream of content extraction**. Confirming that properly needs token-level or attention-level analysis, which is the next experiment.
+
 ### Full magnitude ladder, task 0
 
 ![Robustness profile](docs/figures/robustness_profile.png)
