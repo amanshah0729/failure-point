@@ -71,13 +71,47 @@ class Profile:
     def significant_drop(self, cell: Cell) -> bool:
         """True when the cell's Wilson interval is disjoint from control's.
 
-        Deliberately conservative. With n=10 per cell only large effects clear
-        this bar, which is the honest situation rather than a limitation to
-        work around.
+        This is a deliberately blunt visual test, used for figure annotation.
+        It is markedly more conservative than a two-proportion test -- disjoint
+        95% intervals correspond to roughly p < 0.005 -- so it under-reports.
+        For inference use `pvalues()`, which applies the correct test.
         """
         lo, hi = cell.ci
         clo, chi = self.control.ci
         return hi < clo
+
+    def pvalues(self, alpha: float = 0.05) -> dict[tuple[str, float], dict[str, float | bool]]:
+        """One-sided Fisher exact test per cell vs control, Holm-corrected.
+
+        Fisher rather than chi-square because cell counts are small. One-sided
+        because the hypothesis is directional: a perturbation is expected to
+        hurt, and an axis that *helps* is not evidence of fragility.
+
+        Holm-Bonferroni controls the family-wise error rate across every cell
+        in the sweep. Without it, testing 24 cells at alpha=0.05 would be
+        expected to produce roughly one spurious "significant" axis, which is
+        exactly how noise gets published as structure.
+        """
+        from scipy.stats import fisher_exact
+
+        raw: dict[tuple[str, float], float] = {}
+        for c in self.cells:
+            table = [
+                [c.successes, c.n - c.successes],
+                [self.control.successes, self.control.n - self.control.successes],
+            ]
+            # alternative='less': cell success odds lower than control's.
+            raw[(c.axis, c.magnitude)] = float(fisher_exact(table, alternative="less")[1])
+
+        m = len(raw)
+        ordered = sorted(raw.items(), key=lambda kv: kv[1])
+        out: dict[tuple[str, float], dict[str, float | bool]] = {}
+        running = 0.0
+        for i, (key, p) in enumerate(ordered):
+            adj = min(1.0, max(running, (m - i) * p))
+            running = adj  # Holm-adjusted p-values are monotone non-decreasing
+            out[key] = {"p_raw": p, "p_holm": adj, "significant": adj < alpha}
+        return out
 
     def fragility(self, axis: str) -> float:
         """Mean success drop relative to control across the magnitude ladder.

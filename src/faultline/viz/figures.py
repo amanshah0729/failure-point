@@ -149,23 +149,41 @@ def fragility_ranking(p: Profile, out: Path) -> Path:
 
 
 def markdown_table(p: Profile) -> str:
-    """Same numbers as the figure, readable without the image."""
+    """Same numbers as the figure, readable without the image.
+
+    Carries the Holm-adjusted p-value for each axis's strongest cell, so the
+    table cannot be read as if every visible dip were a finding.
+    """
     mags = sorted({c.magnitude for c in p.cells})
+    try:
+        pv = p.pvalues()
+    except Exception:  # scipy unavailable
+        pv = {}
+
     lines = [
         f"Control: **{p.control.successes}/{p.control.n} = {p.control.rate:.0%}** "
-        f"(Wilson 95% CI {p.control.ci[0]:.0%}–{p.control.ci[1]:.0%})",
+        f"(Wilson 95% CI {p.control.ci[0]:.0%}–{p.control.ci[1]:.0%}), n={p.control.n} per cell",
         "",
-        "| axis | " + " | ".join(f"{m:.2f}" for m in mags) + " | fragility |",
-        "|---|" + "---|" * (len(mags) + 1),
+        "| axis | " + " | ".join(f"{m:.2f}" for m in mags) + " | fragility | best p (Holm) |",
+        "|---|" + "---|" * (len(mags) + 2),
     ]
     for axis, frag in p.ranked():
         by = {c.magnitude: c for c in p.curve(axis)}
-        star = " \\*"
         cells = []
         for m in mags:
             c = by.get(m)
-            cells.append("–" if c is None
-                         else f"{c.rate:.0%}" + (star if p.significant_drop(c) else ""))
-        lines.append(f"| `{axis}` | " + " | ".join(cells) + f" | **{frag:+.0%}** |")
-    lines += ["", "\\* Wilson 95% interval disjoint from control."]
+            if c is None:
+                cells.append("–")
+            else:
+                sig = bool(pv.get((c.axis, c.magnitude), {}).get("significant"))
+                cells.append(f"**{c.rate:.0%}**" if sig else f"{c.rate:.0%}")
+        ps = [pv.get((axis, m), {}).get("p_holm", 1.0) for m in mags if (axis, m) in pv]
+        best = min(ps) if ps else float("nan")
+        pstr = "n/a" if best != best else (f"**{best:.4f}**" if best < 0.05 else f"{best:.2f}")
+        lines.append(f"| `{axis}` | " + " | ".join(cells) + f" | **{frag:+.0%}** | {pstr} |")
+    lines += [
+        "",
+        "One-sided Fisher exact test vs control, Holm-corrected across all "
+        f"{len(pv) if pv else 0} cells. **Bold** = significant at alpha=0.05.",
+    ]
     return "\n".join(lines)

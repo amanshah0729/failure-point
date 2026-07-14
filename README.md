@@ -10,32 +10,34 @@ Built on [LeRobot](https://github.com/huggingface/lerobot) and [LIBERO](https://
 
 ## Headline result
 
-SmolVLA (450M, LIBERO-finetuned) on `libero_spatial` task 0, 350 rollouts:
+SmolVLA (450M, LIBERO-finetuned) on `libero_spatial` task 0. **750 rollouts, n=30 per cell.**
 
 ![Robustness profile](docs/figures/robustness_profile.png)
 
 Control: **20/30 = 67%** (Wilson 95% CI 49%–81%)
 
-| axis | 0.25 | 0.50 | 0.75 | 1.00 | fragility |
-|---|---|---|---|---|---|
-| `camera` | 50% | 43% | 23% \* | 10% \* | **+35%** |
-| `blur` | 60% | 50% | 50% | 40% | **+17%** |
-| `noise` | 70% | 50% | 60% | 40% | **+12%** |
-| `texture` | 70% | 50% | 50% | 50% | **+12%** |
-| `brightness` | 90% | 70% | 80% | 40% | **-3%** |
-| `lighting` | 80% | 70% | 70% | 90% | **-11%** |
+| axis | 0.25 | 0.50 | 0.75 | 1.00 | fragility | best p (Holm) |
+|---|---|---|---|---|---|---|
+| `camera` | 50% | 43% | **23%** | **10%** | **+35%** | **0.0001** |
+| `noise` | 70% | 40% | 43% | 33% | **+20%** | 0.21 |
+| `blur` | 67% | 43% | 43% | 37% | **+19%** | 0.40 |
+| `texture` | 70% | 63% | 50% | 53% | **+7%** | 1.00 |
+| `brightness` | 73% | 70% | 70% | 57% | **-1%** | 1.00 |
+| `lighting` | 67% | 70% | 73% | 77% | **-5%** | 1.00 |
 
-\* Wilson 95% interval disjoint from control.
+One-sided Fisher exact test vs control, Holm-corrected across all 24 cells. **Bold** = significant at α=0.05.
 
-**Camera pose is the dominant fragility — and the only axis that clears significance.** Success collapses monotonically 67% → 10% as the third-person camera moves up to 20° / 10cm. This independently reproduces the [VLATest](https://arxiv.org/abs/2409.12894) finding that small viewpoint shifts are catastrophic for VLAs.
+**Camera pose is the dominant fragility, and the only axis that survives correction.** Success collapses monotonically 67% → 10% as the third-person camera moves up to 20° / 10cm. This independently reproduces the [VLATest](https://arxiv.org/abs/2409.12894) finding that small viewpoint shifts are catastrophic for VLAs.
 
-**Lighting does essentially nothing** (−11% fragility — slightly *better* than control). A policy that collapses under a modest camera shift is unbothered by a 60% change in illumination and a 25° change in light direction.
+**Lighting does nothing at all** — success is flat-to-slightly-rising across the full ladder (67% → 77%). A policy that collapses under a modest camera shift is entirely unbothered by a 60% change in illumination and a 25° shift in light direction.
 
-That asymmetry is the actionable part. If you are deciding where to spend a data-collection budget, this says camera randomization buys far more than lighting randomization — with evidence rather than intuition.
+That asymmetry is the actionable result. Deciding where to spend a data-collection budget, this says camera randomization buys far more than lighting randomization — with evidence rather than intuition.
 
 ### What this result is not
 
-With n=10 per cell for the non-camera axes, **only camera reaches significance**. Blur, noise, and texture all *look* mildly harmful and all overlap control. Reporting them as real effects would be reading structure into noise. They are shown so the null result is visible, not to imply an ordering. The `fragility` column ranks axes; it does not establish that any two differ.
+`noise` and `blur` show consistent moderate degradation (+20%, +19% fragility) and **neither is significant** after correction. `noise@1.00` has raw p=0.0097, which reads as a finding until you account for having tested 24 cells; Holm-adjusted it is p=0.21. They are reported so the null result is visible, not to imply an ordering.
+
+The value of running at n=30 is visible in what changed: at n=10, `texture` measured +12% fragility. At n=30 it is +7%. That drop is regression to the mean, and it is why the earlier version of this table should not have been trusted.
 
 Simulation only, single task, single policy. This measures sim robustness, not real-world robustness.
 
@@ -162,7 +164,7 @@ Every trial is fully determined by `(suite, task_id, axis, magnitude, seed)`. Gi
 
 ## Status & roadmap
 
-Working: perturbation engine, resumable sweeps, Wilson-interval profiles, figures, LIBERO adapter, Tier 1 instrumentation.
+Working: perturbation engine, resumable sweeps, Wilson intervals + Holm-corrected Fisher tests, figures, LIBERO adapter, Tier 1 instrumentation. 750 rollouts logged in `docs/data/sweep01_trials.jsonl`.
 
 Next:
 - Onset analysis over the swept traces — does any internal signal lead behavioral failure?
@@ -172,4 +174,4 @@ Next:
 
 ## Limitations
 
-Single task, single policy, simulation only, n=10 per cell for most axes. Camera is the only axis with adequate statistical power. Results characterize tabletop manipulation and should not be read as applying to humanoids or whole-body control.
+Single task, single policy, simulation only. n=30 per cell; camera is the only axis reaching significance after multiple-comparison correction, and moderate effects on `noise`/`blur` would need roughly n=100 per cell to resolve. Results characterize tabletop manipulation and should not be read as applying to humanoids or whole-body control.
