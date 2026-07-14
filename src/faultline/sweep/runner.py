@@ -96,14 +96,15 @@ class TrialRunner:
         max_steps: int = 400,
         n_action_steps: int = 20,
     ) -> None:
+        from lerobot.configs.policies import PreTrainedConfig
         from lerobot.envs.configs import LiberoEnv as LiberoEnvCfg
         from lerobot.envs.factory import make_env, make_env_pre_post_processors
-        from lerobot.policies.factory import make_pre_post_processors
-        from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
+        from lerobot.policies.factory import get_policy_class, make_pre_post_processors
 
         self.suite, self.task_id = suite, task_id
         self.max_steps, self.device = max_steps, device
         self.n_action_steps = n_action_steps
+        self.checkpoint = checkpoint
 
         self.env_cfg = LiberoEnvCfg(
             task=suite, task_ids=[task_id],
@@ -113,7 +114,13 @@ class TrialRunner:
         envs = make_env(self.env_cfg, n_envs=1)
         self.vec_env = envs[list(envs)[0]][task_id]
 
-        self.policy = SmolVLAPolicy.from_pretrained(checkpoint).to(device).eval()
+        # Resolve the policy class from the checkpoint's own config rather than
+        # hardcoding one, so the harness works with any LeRobot policy that
+        # exposes select_action (smolvla, pi0, pi05, act, diffusion, ...).
+        cfg = PreTrainedConfig.from_pretrained(checkpoint)
+        self.policy_type = cfg.type
+        policy_cls = get_policy_class(cfg.type)
+        self.policy = policy_cls.from_pretrained(checkpoint).to(device).eval()
         self.policy.config.n_action_steps = n_action_steps
         self.pre, self.post = make_pre_post_processors(
             self.policy.config, checkpoint,
@@ -129,24 +136,36 @@ class TrialRunner:
 
         The policy's public queue is truncated to `n_action_steps`, so
         consecutive queues never overlap and cannot be compared. The underlying
-        `_get_action_chunk` returns the full horizon (50 steps), of which only
+        chunk method returns the full horizon (e.g. 50 steps), of which only
         `n_action_steps` are executed. Wrapping it lets us compare the
         overlapping tail of one prediction against the head of the next --
         i.e. how much the policy revised its own plan -- without spending an
         extra forward pass.
+
+        Method naming differs across policies, so we probe a few candidates and
+        degrade gracefully: without capture the sweep still runs, it just loses
+        the chunk-shift signal rather than crashing on an unfamiliar policy.
         """
-        original = self.policy._get_action_chunk
         self._last_chunk: np.ndarray | None = None
+        self.chunk_capture_ok = False
 
-        def wrapped(batch, noise=None, *a, **kw):
-            actions = original(batch, noise, *a, **kw)
-            try:
-                self._last_chunk = actions[0].detach().cpu().float().numpy()
-            except Exception:
-                self._last_chunk = None
-            return actions
+        for name in ("_get_action_chunk", "predict_action_chunk", "_get_action_chunks"):
+            original = getattr(self.policy, name, None)
+            if not callable(original):
+                continue
 
-        self.policy._get_action_chunk = wrapped
+            def wrapped(*a, _orig=original, **kw):
+                actions = _orig(*a, **kw)
+                try:
+                    t = actions[0] if not isinstance(actions, tuple) else actions[0][0]
+                    self._last_chunk = t.detach().cpu().float().numpy()
+                except Exception:
+                    self._last_chunk = None
+                return actions
+
+            setattr(self.policy, name, wrapped)
+            self.chunk_capture_ok = True
+            return
 
     # -- sim access ---------------------------------------------------------
 
@@ -189,8 +208,17 @@ class TrialRunner:
         # placement sampler draws from global state.
         np.random.seed(seed); random.seed(seed); torch.manual_seed(seed)
 
-        obs, info = self.vec_env.reset(seed=seed)
         sub = self.vec_env.envs[0]
+        # LeRobot's LiberoEnv advances `init_state_id` on every reset and never
+        # resets it, so the scene a trial gets depends on how many resets the
+        # process happened to perform earlier -- not on the seed. That makes a
+        # resumed sweep sample different scenes than a single-pass one, and
+        # makes any individual trial impossible to reproduce in isolation.
+        # Pin it to the seed so (axis, magnitude, seed) fully determines the trial.
+        pinned = getattr(sub, "unwrapped", sub)
+        if hasattr(pinned, "init_state_id"):
+            pinned.init_state_id = seed
+        obs, info = self.vec_env.reset(seed=seed)
 
         # Scene perturbations must be applied AFTER reset -- reset restores the
         # compiled model from XML and discards prior edits.
