@@ -10,11 +10,36 @@ Built on [LeRobot](https://github.com/huggingface/lerobot) and [LIBERO](https://
 
 ## Headline result
 
-SmolVLA (450M, LIBERO-finetuned) on `libero_spatial` task 0. **750 rollouts, n=30 per cell.**
+**This policy is invariant to how the scene *looks* and fragile to how the scene is *structured* — and that split replicates across every task tested.**
+
+![Cross-task replication](docs/figures/cross_task.png)
+
+Success drop vs control at maximum perturbation, SmolVLA on LIBERO-spatial tasks 0–2, n=20 per cell (420 rollouts):
+
+| axis | what it changes | task 0 | task 1 | task 2 | mean |
+|---|---|---|---|---|---|
+| `camera` | viewpoint geometry | −53 | −50 | −65 | **−56** |
+| `blur` | high-frequency detail | −40 | −55 | −60 | **−52** |
+| `noise` | local structure | −43 | −60 | −25 | **−43** |
+| `texture` | surface colour | −27 | −10 | −15 | −17 |
+| `brightness` | exposure | −13 | −25 | +15 | −8 |
+| `lighting` | illumination, direction, colour | +7 | +15 | −20 | **+1** |
+
+**In all three tasks the three worst axes are exactly `{camera, blur, noise}`** — the three that destroy spatial information. Under a null hypothesis of random ordering, two independent replications of the same top-3 set has probability ~1/400.
+
+The effect sizes are not subtle. A 20°/10cm camera shift costs 56 points of success. A 60% change in illumination intensity plus a 25° change in light direction costs **nothing** — lighting averages +1, i.e. slightly *better* than control.
+
+### Why this is the useful framing
+
+"Camera is the most fragile axis" is a ranking. **"Photometric invariance is free, geometric invariance is not"** is a claim with a consequence: for this class of policy, domain randomisation over lighting, exposure, and colour is close to wasted effort, while viewpoint augmentation is where the robustness budget belongs.
+
+It also has a mechanistic explanation that predicts the result rather than describing it. SmolVLA's vision encoder is a pretrained VLM backbone trained on internet images spanning every imaginable lighting condition — photometric invariance is inherited for free. Nothing in that pretraining teaches it that a scene viewed 15° to the left is the same scene, because the action head learned spatial grounding from a few thousand demonstrations at one fixed camera pose.
+
+### Full magnitude ladder, task 0
 
 ![Robustness profile](docs/figures/robustness_profile.png)
 
-Control: **23/30 = 77%** (Wilson 95% CI 59%–88%)
+Control: **23/30 = 77%** (Wilson 95% CI 59%–88%), 750 rollouts, n=30 per cell.
 
 | axis | 0.25 | 0.50 | 0.75 | 1.00 | fragility | best p (Holm) |
 |---|---|---|---|---|---|---|
@@ -27,29 +52,13 @@ Control: **23/30 = 77%** (Wilson 95% CI 59%–88%)
 
 One-sided Fisher exact test vs control, Holm-corrected across all 24 cells. **Bold** = significant at alpha=0.05.
 
-### The pattern: geometry breaks it, appearance does not
-
-The three axes that reach significance all degrade **spatial information**:
-
-- `camera` — moves the viewpoint, so every learned spatial relation shifts
-- `blur` — destroys high-frequency detail, smearing object boundaries
-- `noise` — corrupts local structure
-
-The three that show **no** significant effect all change **appearance while preserving geometry**:
-
-- `lighting` — 60% intensity change, 25° direction change, colour cast → **+0% fragility, literally flat** (73/80/70/83%)
-- `brightness` — ±40% exposure → no effect
-- `texture` — recolouring surfaces → no effect
-
-So this policy is essentially **invariant to photometric variation and fragile to geometric degradation**. That is a more useful statement than "camera is worst," and it has a concrete implication: for this class of policy, domain randomisation over lighting and colour is close to wasted effort, while viewpoint augmentation is where the robustness budget belongs.
-
-It also matches the architecture. SmolVLA's vision encoder is a pretrained VLM backbone trained on internet images under wildly varying illumination — photometric invariance comes for free. Nothing in that pretraining teaches it that a 15° camera shift preserves the scene.
-
 ### What this result is not
 
-`texture` and `brightness` show visible dips that do **not** survive correction. `camera@0.25` and `@0.50` sit at raw p=0.052, tantalisingly close and **not** significant — a good example of why the correction matters, since eyeballing the curve suggests a clean monotonic collapse from the very first magnitude.
+`texture` and `brightness` show visible dips that do **not** survive correction, and `brightness` is *positive* on task 2 — the appearance-group members are individually noisy at n=20. The robust claim is about the **grouping**, not about any single photometric axis being exactly harmless.
 
-Single task, single policy, simulation only. This measures sim robustness, not real-world robustness. Whether the geometry-vs-appearance split generalises across tasks is the next experiment, not an established result.
+Within the harmful group the ordering shuffles (noise is worst on task 1, camera on tasks 0 and 2), so "camera is the single most fragile axis" is weaker than the grouping claim.
+
+Three tasks, one suite, one policy, simulation only. Whether this holds for a different architecture is untested — π0 was attempted and abandoned (see below).
 
 ---
 
@@ -189,13 +198,17 @@ Every trial is fully determined by `(suite, task_id, axis, magnitude, seed)`. Gi
 
 ## Status & roadmap
 
-Working: perturbation engine, resumable sweeps, Wilson intervals + Holm-corrected Fisher tests, figures, LIBERO adapter, Tier 1 instrumentation. 750 rollouts logged in `docs/data/sweep01_trials.jsonl`.
+Working: perturbation engine, resumable sweeps, Wilson intervals + Holm-corrected Fisher tests, figures, LIBERO adapter, Tier 1 instrumentation, 68 tests.
+
+**~1,600 rollouts logged** in `docs/data/` — `sweep02_trials.jsonl` (magnitude ladder, task 0), `replan01.jsonl` (replanning horizon, 3 tasks), plus per-task cross-replication runs.
+
+**π0 / π0.5: attempted and abandoned.** Both are genuinely open (Apache 2.0 via `openpi`) and `lerobot/pi05_libero_finetuned_v044` downloads fine, but all three variants (π0, π0.5, π0-FAST) require a patched `transformers` shipped as a directory to copy over `site-packages`; the `[pi]` extra documented upstream does not exist in LeRobot 0.4.4. Getting it running means either moving off the version everything here is verified against, or hand-patching `site-packages` — the same class of fragility this setup deliberately eliminated. Deferred rather than forced.
 
 Next:
-- Onset analysis over the swept traces — does any internal signal lead behavioral failure?
-- A second policy (π0 or ACT) for cross-model comparison
+- A second architecture for cross-model comparison — the geometry-vs-appearance split is currently a claim about one policy. ACT or a diffusion policy avoids the π0 packaging problem.
+- Per-step shadow inference to give onset detection adequate temporal resolution
 - Language-rewording and distractor axes (hooks exist; perturbations not yet written)
-- Tier 2 attention capture
+- Tier 2 attention capture — with a concrete hypothesis to test: if geometric fragility is a grounding failure, visual attention should collapse off the target under camera shift but not under lighting change
 
 ## Limitations
 

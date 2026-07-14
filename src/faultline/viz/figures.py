@@ -255,3 +255,74 @@ def replan_ladder(summary: dict, out: Path, seeds_per_cell: int = 20) -> Path:
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def cross_task_replication(per_task: dict, out: Path, magnitude: float = 1.0) -> Path:
+    """Per-axis success drop, one bar per task, grouped by axis.
+
+    The question this figure answers is not "how big is the effect" but "does
+    the ordering replicate". Grouped bars make that legible: if the geometric
+    axes are consistently deeper than the photometric ones, the groups separate
+    visually without needing the reader to compare numbers across three tables.
+
+    `per_task` maps task_id -> Profile.
+    """
+    axes_order, means = [], []
+    for a in ("camera", "blur", "noise", "texture", "brightness", "lighting"):
+        ds = []
+        for prof in per_task.values():
+            cs = [c for c in prof.curve(a) if abs(c.magnitude - magnitude) < 1e-9]
+            if cs:
+                ds.append(cs[0].rate - prof.control.rate)
+        if ds:
+            axes_order.append(a)
+            means.append(float(np.mean(ds)))
+
+    tasks = sorted(per_task)
+    n_t = len(tasks)
+    width = 0.8 / n_t
+    fig, ax = plt.subplots(figsize=(10.5, 4.6))
+    fig.patch.set_facecolor(SURFACE)
+    _style(ax)
+    ax.grid(False, axis="x")
+
+    x = np.arange(len(axes_order))
+    for i, t in enumerate(tasks):
+        prof = per_task[t]
+        vals = []
+        for a in axes_order:
+            cs = [c for c in prof.curve(a) if abs(c.magnitude - magnitude) < 1e-9]
+            vals.append(cs[0].rate - prof.control.rate if cs else np.nan)
+        # Colour by group, not by task: the claim is about which axes hurt.
+        colors = [RED if m < -0.3 else BLUE for m in means]
+        ax.bar(x + i * width - 0.4 + width / 2, vals, width * 0.92,
+               color=colors, alpha=1.0 - 0.2 * i, zorder=3,
+               label=f"task {t}")
+
+    ax.axhline(0, color=INK_2, lw=1.2, zorder=4)
+    # Separator between the geometric and photometric groups.
+    split = sum(1 for m in means if m < -0.3)
+    if 0 < split < len(axes_order):
+        ax.axvline(split - 0.5, color=MUTED, lw=1.2, ls=(0, (4, 3)), zorder=2)
+        ax.annotate("degrades spatial structure", (split / 2 - 0.5, 0.13),
+                    ha="center", fontsize=9.5, color=RED, fontweight="600")
+        ax.annotate("changes appearance only", ((split + len(axes_order)) / 2 - 0.5, 0.13),
+                    ha="center", fontsize=9.5, color=INK_2, fontweight="600")
+
+    ax.set_xticks(x); ax.set_xticklabels(axes_order, fontsize=10)
+    ax.set_ylabel("success drop vs control", fontsize=9, color=INK_2)
+    ax.set_yticks([-0.75, -0.5, -0.25, 0, 0.25])
+    ax.set_yticklabels(["-75", "-50", "-25", "0", "+25 pts"])
+    ax.set_ylim(-0.78, 0.26)
+    ax.legend(frameon=False, fontsize=9, loc="lower right", ncol=3)
+    ax.set_title("Does the fragility ranking replicate across tasks?",
+                 fontsize=13, color=INK, fontweight="700", loc="left", pad=10)
+    fig.text(0.012, 0.90,
+             "SmolVLA, LIBERO-spatial tasks 0-2, perturbation magnitude 1.0, n=20 per cell. "
+             "The three worst axes are the same in all three tasks.",
+             fontsize=9, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.89))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out

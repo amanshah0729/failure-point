@@ -148,11 +148,19 @@ if __name__ == "__main__":
     ap.add_argument("--budget", type=float, default=540.0)
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--axes", default="camera,lighting,texture,noise,blur,brightness")
+    ap.add_argument("--mags", default=",".join(str(m) for m in DEFAULT_MAGNITUDES),
+                    help="comma-separated magnitudes; use '1.0' to test only the "
+                         "strongest setting, which has the most power per rollout")
+    ap.add_argument("--task-id", type=int, default=0)
+    ap.add_argument("--suite", default="libero_spatial")
     args = ap.parse_args()
 
     cfg = SweepConfig(
         out_dir=Path(args.out),
         axes=tuple(a for a in args.axes.split(",") if a),
+        magnitudes=tuple(float(m) for m in args.mags.split(",")),
         seeds=tuple(range(args.seeds)),
+        suite=args.suite,
+        task_id=args.task_id,
     )
     print(json.dumps(run_sweep(cfg, budget_seconds=args.budget)))
