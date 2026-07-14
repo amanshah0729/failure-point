@@ -17,7 +17,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-VENV="$ROOT/.venv"
+# FAULTLINE_VENV lets CI (and the verification of this script itself) build into
+# a scratch environment instead of clobbering a working .venv.
+VENV="${FAULTLINE_VENV:-$ROOT/.venv}"
 PY="$VENV/bin/python"
 export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-1800}"
 

@@ -98,6 +98,16 @@ fragility_ranking(p, Path('docs/figures/fragility_ranking.png'))"
 
 Trials append to `trials.jsonl` keyed by `(axis, magnitude, seed)`, so an interrupted sweep resumes and a partial sweep stays analyzable.
 
+### Tests
+
+```bash
+pytest                 # 61 tests
+pytest -m "not slow"   # 49 unit tests, no simulator (<1s)
+pytest -m slow         # 12 integration tests against a real LIBERO scene
+```
+
+The integration tests are regressions for the three environment invariants below — each corresponds to a bug that produced *plausible wrong numbers* rather than an exception. `scripts/setup_macos.sh` is verified by building into a scratch venv (`FAULTLINE_VENV=/tmp/x bash scripts/setup_macos.sh`) and asserting offscreen render, env construction, and bit-exact determinism.
+
 ## Architecture
 
 ```

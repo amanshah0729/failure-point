@@ -1,0 +1,202 @@
+"""Perturbation invariants.
+
+These encode the properties the sweep depends on. Two of them caught real bugs
+during development and would have silently corrupted every result:
+
+  - `magnitude 0.0 is an exact no-op`: without it, the control condition is not
+    actually a control.
+  - `perturbations must change the rendered scene`: a perturbation applied at
+    the wrong lifecycle stage is discarded by reset() and produces no error,
+    only a suspiciously small effect.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from faultline.perturb.base import Axis, BasePerturbation, PerturbationSpec
+from faultline.perturb.scene import CameraPose, Lighting, Texture
+from faultline.perturb.sensor import Brightness, GaussianNoise, MotionBlur
+
+SENSOR_PERTURBATIONS = [GaussianNoise, Brightness, MotionBlur]
+SCENE_PERTURBATIONS = [lambda: CameraPose("agentview"), Lighting, Texture]
+
+
+@pytest.fixture
+def image() -> np.ndarray:
+    return (np.random.default_rng(0).random((48, 48, 3)) * 255).astype(np.uint8)
+
+
+@pytest.fixture
+def obs(image: np.ndarray) -> dict:
+    return {"agentview_image": image, "robot0_eef_pos": np.zeros(3)}
+
+
+# --- PerturbationSpec ------------------------------------------------------
+
+
+def test_magnitude_must_be_normalized():
+    for bad in (-0.01, 1.01, 5.0):
+        with pytest.raises(ValueError, match="normalized"):
+            PerturbationSpec(axis=Axis.CAMERA, magnitude=bad)
+
+
+def test_control_flag_only_at_zero():
+    assert PerturbationSpec(axis=Axis.CAMERA, magnitude=0.0).is_control
+    assert not PerturbationSpec(axis=Axis.CAMERA, magnitude=0.001).is_control
+
+
+def test_spec_key_is_stable_and_distinguishing():
+    a = PerturbationSpec(axis=Axis.CAMERA, magnitude=0.5, seed=1)
+    assert a.key() == PerturbationSpec(axis=Axis.CAMERA, magnitude=0.5, seed=1).key()
+    assert a.key() != a.at(0.75).key()
+    assert a.key() != PerturbationSpec(axis=Axis.CAMERA, magnitude=0.5, seed=2).key()
+    assert a.key() != PerturbationSpec(axis=Axis.LIGHTING, magnitude=0.5, seed=1).key()
+
+
+def test_at_preserves_everything_but_magnitude():
+    a = PerturbationSpec(axis=Axis.SENSOR, magnitude=0.2, seed=7, params={"k": 1})
+    b = a.at(0.9)
+    assert (b.axis, b.seed, b.params) == (a.axis, a.seed, a.params)
+    assert b.magnitude == 0.9
+
+
+def test_rng_differs_across_axes_at_same_seed():
+    """Two axes at one seed must not draw correlated samples.
+
+    Otherwise a combined-axis sweep silently couples its perturbations.
+    """
+    class A(BasePerturbation):
+        axis = Axis.CAMERA
+
+    class B(BasePerturbation):
+        axis = Axis.LIGHTING
+
+    spec_a = PerturbationSpec(axis=Axis.CAMERA, seed=3)
+    spec_b = PerturbationSpec(axis=Axis.LIGHTING, seed=3)
+    assert not np.allclose(A().rng(spec_a).normal(size=8), B().rng(spec_b).normal(size=8))
+
+
+def test_base_perturbation_hooks_are_identity():
+    """A subclass overriding one stage must not accidentally alter others."""
+    class Noop(BasePerturbation):
+        axis = Axis.SENSOR
+
+    p, spec = Noop(), PerturbationSpec(axis=Axis.SENSOR, magnitude=1.0)
+    o = {"agentview_image": np.ones((4, 4, 3), np.uint8)}
+    assert p.modify_observation(o, spec) is o
+    assert p.modify_instruction("pick it up", spec) == "pick it up"
+    st = np.arange(5.0)
+    assert np.array_equal(p.modify_init_state(st, spec), st)
+    args = {"a": 1}
+    assert p.modify_env_args(args, spec) == args
+
+
+# --- sensor perturbations --------------------------------------------------
+
+
+@pytest.mark.parametrize("cls", SENSOR_PERTURBATIONS)
+def test_sensor_control_is_exact_noop(cls, obs):
+    p = cls()
+    out = p.modify_observation(obs, PerturbationSpec(axis=p.axis, magnitude=0.0, seed=1))
+    assert np.array_equal(out["agentview_image"], obs["agentview_image"])
+
+
+@pytest.mark.parametrize("cls", SENSOR_PERTURBATIONS)
+def test_sensor_changes_image_preserves_shape_dtype(cls, obs):
+    p = cls()
+    out = p.modify_observation(obs, PerturbationSpec(axis=p.axis, magnitude=1.0, seed=1))
+    img, src = out["agentview_image"], obs["agentview_image"]
+    assert img.shape == src.shape and img.dtype == src.dtype
+    assert not np.array_equal(img, src)
+
+
+@pytest.mark.parametrize("cls", SENSOR_PERTURBATIONS)
+def test_sensor_leaves_non_image_entries_untouched(cls, obs):
+    p = cls()
+    out = p.modify_observation(obs, PerturbationSpec(axis=p.axis, magnitude=1.0, seed=1))
+    assert np.array_equal(out["robot0_eef_pos"], obs["robot0_eef_pos"])
+
+
+@pytest.mark.parametrize("cls", SENSOR_PERTURBATIONS)
+def test_sensor_is_deterministic_across_instances(cls, obs):
+    spec = PerturbationSpec(axis=cls().axis, magnitude=0.6, seed=11)
+    a = cls().modify_observation(obs, spec)["agentview_image"]
+    b = cls().modify_observation(obs, spec)["agentview_image"]
+    assert np.array_equal(a, b)
+
+
+def test_blur_matches_naive_box_filter():
+    """Prefix-sum blur must equal the obvious implementation it replaces."""
+    rng = np.random.default_rng(5)
+    f = rng.random((24, 24, 3)).astype(np.float32)
+    k, axis = 9, 0
+    pad = k // 2
+    padded = np.pad(f, [(pad, pad) if a == axis else (0, 0) for a in range(3)], mode="edge")
+    naive = np.stack(
+        [padded[i:i + k].mean(axis=0) for i in range(f.shape[0])], axis=0
+    )
+
+    obs = {"image": f}
+    out = MotionBlur().modify_observation(
+        obs, PerturbationSpec(axis=Axis.SENSOR, magnitude=1.0, seed=0)
+    )["image"]
+    # direction is seed-chosen; accept whichever axis, compare against matching naive
+    if not np.allclose(out, naive, atol=1e-5):
+        padded_w = np.pad(f, [(pad, pad) if a == 1 else (0, 0) for a in range(3)], mode="edge")
+        naive_w = np.stack(
+            [padded_w[:, i:i + k].mean(axis=1) for i in range(f.shape[1])], axis=1
+        )
+        assert np.allclose(out, naive_w, atol=1e-5)
+
+
+def test_blur_reduces_variance():
+    rng = np.random.default_rng(1)
+    noisy = (rng.random((64, 64, 3)) * 255).astype(np.uint8)
+    out = MotionBlur().modify_observation(
+        {"image": noisy}, PerturbationSpec(axis=Axis.SENSOR, magnitude=1.0, seed=2)
+    )["image"]
+    assert out.std() < noisy.std()
+
+
+def test_noise_magnitude_is_monotonic(obs):
+    p = GaussianNoise()
+    src = obs["agentview_image"].astype(int)
+    deltas = [
+        np.abs(
+            p.modify_observation(obs, PerturbationSpec(axis=p.axis, magnitude=m, seed=4))[
+                "agentview_image"
+            ].astype(int) - src
+        ).mean()
+        for m in (0.25, 0.5, 1.0)
+    ]
+    assert deltas[0] < deltas[1] < deltas[2]
+
+
+@pytest.mark.parametrize("cls", SENSOR_PERTURBATIONS)
+def test_describe_mentions_physical_units(cls):
+    text = cls().describe(PerturbationSpec(axis=cls().axis, magnitude=1.0, seed=0))
+    assert text and any(ch.isdigit() for ch in text)
+
+
+# --- scene perturbations (no simulator needed) -----------------------------
+
+
+@pytest.mark.parametrize("factory", SCENE_PERTURBATIONS)
+def test_scene_control_does_not_touch_model(factory):
+    """magnitude 0 must return before any model mutation."""
+    p = factory()
+
+    class Boom:
+        def __getattr__(self, name):
+            raise AssertionError(f"control perturbation touched sim.{name}")
+
+    p.modify_sim(Boom(), PerturbationSpec(axis=p.axis, magnitude=0.0, seed=0))
+
+
+@pytest.mark.parametrize("factory", SCENE_PERTURBATIONS)
+def test_scene_declares_axis_and_describe(factory):
+    p = factory()
+    assert isinstance(p.axis, Axis)
+    assert p.describe(PerturbationSpec(axis=p.axis, magnitude=0.5, seed=0))
