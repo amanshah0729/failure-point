@@ -52,12 +52,28 @@ A cheap mechanistic probe splits the three harmful axes into two kinds. For a fi
 
 **Camera shifts the visual representation less than half as much as brightness, and costs 7× the success rate.** Per unit of perceptual change it is 3× more destructive than blur and 8× more than noise. Across the six axes, perceptual damage and behavioural damage are essentially uncorrelated (Pearson r = −0.40, p = 0.43 — underpowered at six points, so the within-comparison above is the real evidence).
 
-That dissociation separates two failure modes that a success-rate table lumps together:
+That dissociation is the finding: **the amount of behavioural damage a perturbation causes is not predicted by how much it disturbs the visual representation.** `noise` moves the representation 6× further than `camera` and does less damage.
 
-- **Perceptual corruption** — `noise`, `blur`. The representation moves a lot; the model genuinely cannot see the scene properly.
-- **Grounding failure** — `camera`. The representation barely moves. The model sees the scene *fine*; it maps what it sees to the wrong actions.
+#### A mechanism I proposed, tested, and had to abandon
 
-This matters because the two need different fixes. Denoising or deblurring the input addresses the first and would do nothing for the second; only viewpoint augmentation or explicit camera-frame conditioning addresses the second.
+The natural story is that camera failure is a *frame error* — the policy perceives the scene correctly and executes an approximately right motion in a mis-estimated spatial frame. That story is directly testable without any model internals: if true, a camera-perturbed trajectory should be an approximately **rigid transform** (rotation + translation) of the control trajectory at the same seed.
+
+It is not. Fitting the best rigid transform via Kabsch over 180 trajectory pairs:
+
+| axis | deviation explained by a rigid transform |
+|---|---|
+| `noise` | 42.3% ± 15.2 |
+| **`camera`** | **29.4% ± 14.1** |
+| `blur` | 26.7% ± 15.5 |
+| `brightness` | 24.4% ± 17.0 |
+| `texture` | 23.5% ± 13.7 |
+| `lighting` | 21.4% ± 14.2 |
+
+Camera is *not* better explained by a rigid transform than the perceptual axes — if anything it is worse than `noise` (Mann-Whitney p = 0.93, i.e. no support in the predicted direction). **Camera-perturbed motion is not a rotated version of correct motion.** The policy is not confidently doing the right thing in the wrong frame; it is doing something else.
+
+So the mechanism behind the geometry/appearance split is **open**. What is established is the dissociation itself, which is the part that needed measuring; the explanation I found intuitive turned out to be wrong, and the obvious next probes are token-level rather than pooled representation comparison, and attention mass over the target object.
+
+A caveat on the test itself: the explained fractions sit in a narrow 21–42% band across all axes, so the measure may simply lack sensitivity rather than the hypothesis being false. Either way it provides no support.
 
 **Caveat, and it is a real one.** The representation is mean-pooled over visual tokens, which deliberately discards *where* things are and keeps *what* is present. Camera shift preserves content and changes layout, so a layout-insensitive measure showing a small shift is partly true by construction. The honest reading is narrower than "the encoder is invariant to viewpoint": it is that **the scene content the encoder extracts is nearly unchanged, so the damage must enter downstream of content extraction**. Confirming that properly needs token-level or attention-level analysis, which is the next experiment.
 

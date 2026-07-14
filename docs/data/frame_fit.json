@@ -1,0 +1,32 @@
+{
+ "noise": {
+  "explained_mean": 0.42346550356532603,
+  "explained_std": 0.15183745213159625,
+  "n": 30
+ },
+ "camera": {
+  "explained_mean": 0.29397154478423587,
+  "explained_std": 0.14097495477857466,
+  "n": 30
+ },
+ "blur": {
+  "explained_mean": 0.26705004751133554,
+  "explained_std": 0.15525918561672652,
+  "n": 30
+ },
+ "brightness": {
+  "explained_mean": 0.24442701182577706,
+  "explained_std": 0.17003822489834713,
+  "n": 30
+ },
+ "texture": {
+  "explained_mean": 0.23526794591690242,
+  "explained_std": 0.13687128839083987,
+  "n": 30
+ },
+ "lighting": {
+  "explained_mean": 0.21372355361129305,
+  "explained_std": 0.1415370650706982,
+  "n": 30
+ }
+}
