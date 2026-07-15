@@ -35,47 +35,41 @@ The effect sizes are not subtle. A 20°/10cm camera shift costs 56 points of suc
 
 It also has a mechanistic explanation that predicts the result rather than describing it. SmolVLA's vision encoder is a pretrained VLM backbone trained on internet images spanning every imaginable lighting condition — photometric invariance is inherited for free. Nothing in that pretraining teaches it that a scene viewed 15° to the left is the same scene, because the action head learned spatial grounding from a few thousand demonstrations at one fixed camera pose.
 
-### Two different failure modes hide inside "fragile"
+### A cheap probe predicts expensive evaluation
 
-A cheap mechanistic probe splits the three harmful axes into two kinds. For a fixed scene, capture the vision tower's output under control and under each perturbation, and measure how far the visual representation moved:
+Measuring robustness properly is expensive: ~30 rollouts per cell to get a usable success rate, about 3.5 minutes each. A single forward pass costs ~0.5s. Can the cheap thing predict the expensive one?
 
-![Perception vs behaviour](docs/figures/perception_vs_behaviour.png)
+![Action probe](docs/figures/action_probe.png)
 
-| axis | representation shift | success drop | damage per unit shift |
-|---|---|---|---|
-| `noise` | 0.0629 | −43 | 680 |
-| `blur` | 0.0320 | −52 | 1,616 |
-| `brightness` | 0.0237 | −8 | 328 |
-| `texture` | 0.0181 | −17 | 953 |
-| **`camera`** | **0.0107** | **−56** | **5,251** |
-| `lighting` | 0.0043 | +1 | — |
+For a fixed scene, perturb it and measure how far the policy's **predicted action** moves — one forward pass, no rollouts. Against the measured rollout damage across all 24 (axis, magnitude) cells:
 
-**Camera shifts the visual representation less than half as much as brightness, and costs 7× the success rate.** Per unit of perceptual change it is 3× more destructive than blur and 8× more than noise. Across the six axes, perceptual damage and behavioural damage are essentially uncorrelated (Pearson r = −0.40, p = 0.43 — underpowered at six points, so the within-comparison above is the real evidence).
-
-That dissociation is the finding: **the amount of behavioural damage a perturbation causes is not predicted by how much it disturbs the visual representation.** `noise` moves the representation 6× further than `camera` and does less damage.
-
-#### A mechanism I proposed, tested, and had to abandon
-
-The natural story is that camera failure is a *frame error* — the policy perceives the scene correctly and executes an approximately right motion in a mis-estimated spatial frame. That story is directly testable without any model internals: if true, a camera-perturbed trajectory should be an approximately **rigid transform** (rotation + translation) of the control trajectory at the same seed.
-
-It is not. Fitting the best rigid transform via Kabsch over 180 trajectory pairs:
-
-| axis | deviation explained by a rigid transform |
+| probe | correlation with rollout success drop |
 |---|---|
-| `noise` | 42.3% ± 15.2 |
-| **`camera`** | **29.4% ± 14.1** |
-| `blur` | 26.7% ± 15.5 |
-| `brightness` | 24.4% ± 17.0 |
-| `texture` | 23.5% ± 13.7 |
-| `lighting` | 21.4% ± 14.2 |
+| vision-representation shift | r = −0.49 (p = 0.014) |
+| **predicted-action shift** | **r = −0.80 (p < 0.00001)** |
 
-Camera is *not* better explained by a rigid transform than the perceptual axes — if anything it is worse than `noise` (Mann-Whitney p = 0.93, i.e. no support in the predicted direction). **Camera-perturbed motion is not a rotated version of correct motion.** The policy is not confidently doing the right thing in the wrong frame; it is doing something else.
+Leave-one-axis-out — fit on five axes, predict the held-out sixth — gives **MAE 8.7 points vs 14.0 for guessing the mean**. So it generalises to perturbation types it has not seen, imperfectly but usefully. That is a ~400× cheaper screen for which perturbations are worth spending rollouts on.
 
-So the mechanism behind the geometry/appearance split is **open**. What is established is the dissociation itself, which is the part that needed measuring; the explanation I found intuitive turned out to be wrong, and the obvious next probes are token-level rather than pooled representation comparison, and attention mass over the target object.
+### Why the representation probe was the wrong measurement
 
-A caveat on the test itself: the explained fractions sit in a narrow 21–42% band across all axes, so the measure may simply lack sensitivity rather than the hypothesis being false. Either way it provides no support.
+The first version of this analysis compared **visual embeddings** and found something odd: `camera` moved the representation less than half as far as `brightness` while doing 7× the damage, and across axes the correlation with damage was absent (r = −0.40, p = 0.43).
 
-**Caveat, and it is a real one.** The representation is mean-pooled over visual tokens, which deliberately discards *where* things are and keeps *what* is present. Camera shift preserves content and changes layout, so a layout-insensitive measure showing a small shift is partly true by construction. The honest reading is narrower than "the encoder is invariant to viewpoint": it is that **the scene content the encoder extracts is nearly unchanged, so the damage must enter downstream of content extraction**. Confirming that properly needs token-level or attention-level analysis, which is the next experiment.
+The flaw is that embedding distance is **isotropic** — it weights every direction equally. The action head does not. Some directions in that space carry task-critical information (where the bowl sits relative to the gripper), others carry almost none (how bright the scene is). A large displacement along an irrelevant direction is harmless; a small one along a critical direction is fatal.
+
+Measuring the **gain** — action change per unit embedding change — makes this explicit:
+
+| axis | Δrepr | Δaction | gain |
+|---|---|---|---|
+| **`camera`** | 0.145 | 0.325 | **2.25** |
+| `blur` | 0.261 | 0.321 | 1.23 |
+| `lighting` | 0.092 | 0.109 | 1.18 |
+| `brightness` | 0.194 | 0.182 | 0.94 |
+| `texture` | 0.195 | 0.164 | 0.84 |
+| **`noise`** | 0.364 | 0.245 | **0.67** |
+
+`camera` displaces the embedding along the directions the action head is *most* sensitive to. `noise` displaces it furthest of all, but largely along directions the action head **absorbs** (gain 0.67). Being closer in embedding space does not mean being wrong in ways that matter — and the action-space measurement is what captures "wrong in ways that matter."
+
+**Caveats.** The 24 cells are nested (four magnitudes within each of six axes), so they are not independent and the effective sample is smaller than 24; leave-one-axis-out is the honest test, and it gives a real but modest improvement over the mean. `noise` is the worst-predicted axis (MAE 16.4), where the probe overestimates damage. One task, one policy. The probe ranks and screens; it does not replace measurement.
 
 ### Full magnitude ladder, task 0
 

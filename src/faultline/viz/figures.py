@@ -383,3 +383,58 @@ def representation_vs_behaviour(rows: list[tuple[str, float, float]], out: Path)
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def action_probe_scatter(cells: list[tuple[str, float, float]], out: Path) -> Path:
+    """Single-frame action deviation (x) against rollout success drop (y).
+
+    One point per (axis, magnitude) cell. The claim is that a cheap static
+    probe predicts an expensive behavioural measurement, so the figure needs to
+    show the fit AND the scatter around it -- a bare correlation coefficient
+    would hide that the relationship is useful for ranking rather than precise.
+    """
+    xs = np.array([c[1] for c in cells])
+    ys = np.array([c[2] for c in cells])
+    axes = [c[0].split("@")[0] for c in cells]
+    geometric = {"camera", "blur", "noise"}
+
+    fig, ax = plt.subplots(figsize=(8.6, 5.4))
+    fig.patch.set_facecolor(SURFACE)
+    _style(ax)
+
+    m, b = np.polyfit(xs, ys, 1)
+    gx = np.linspace(xs.min() * 0.9, xs.max() * 1.05, 50)
+    ax.plot(gx, m * gx + b, color=MUTED, lw=1.5, ls=(0, (4, 3)), zorder=2)
+
+    for (name, x, y), a in zip(cells, axes):
+        col = RED if a in geometric else BLUE
+        ax.plot([x], [y], marker="o", ms=8, mfc=col, mec=SURFACE, mew=1.4, zorder=5)
+
+    # Label only the extremes; a label on all 24 points is unreadable.
+    for i in list(np.argsort(-xs)[:2]) + list(np.argsort(xs)[:2]):
+        ax.annotate(cells[i][0], (xs[i], ys[i]), xytext=(9, -3),
+                    textcoords="offset points", fontsize=9, color=INK_2)
+
+    r = np.corrcoef(xs, ys)[0, 1]
+    ax.axhline(0, color=INK_2, lw=1.0, zorder=3)
+    ax.set_xlabel("single-frame action deviation  (one forward pass, no rollouts)",
+                  fontsize=9.5, color=INK_2)
+    ax.set_ylabel("rollout success drop (pts)  —  30 episodes per cell", fontsize=9.5, color=INK_2)
+    ax.set_title(f"A cheap probe predicts expensive evaluation   (r = {r:.2f}, n = {len(cells)})",
+                 fontsize=13, color=INK, fontweight="700", loc="left", pad=10)
+
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[
+        Line2D([], [], marker="o", ls="", mfc=RED, mec=SURFACE, ms=8, label="geometric axis"),
+        Line2D([], [], marker="o", ls="", mfc=BLUE, mec=SURFACE, ms=8, label="photometric axis"),
+    ], frameon=False, fontsize=9, loc="lower left")
+
+    fig.text(0.012, 0.905,
+             "Each point is one (axis, magnitude) cell. The probe costs ~0.5s; the "
+             "rollout estimate it predicts costs ~3.5 minutes.",
+             fontsize=9.5, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out
