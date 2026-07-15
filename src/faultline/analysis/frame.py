@@ -57,15 +57,29 @@ class FrameFit:
     residual_raw: float
     residual_aligned: float
     n_points: int
+    scale: float = 0.0  # spatial extent of the control path, for the degeneracy guard
+
+    # Below this fraction of the path's own extent, the two trajectories are
+    # already the same and `explained` becomes a ratio of two near-zero
+    # numbers -- i.e. noise. Such pairs are excluded rather than averaged in.
+    MIN_RELATIVE_RESIDUAL = 0.02
+
+    @property
+    def is_degenerate(self) -> bool:
+        """True when the pair is too similar for the ratio to mean anything."""
+        if self.scale <= 0:
+            return self.residual_raw < 1e-9
+        return self.residual_raw < self.MIN_RELATIVE_RESIDUAL * self.scale
 
     @property
     def explained(self) -> float:
         """Fraction of trajectory deviation removed by a rigid transform.
 
         1.0 = the perturbed motion is exactly the control motion in a different
-        frame. 0.0 = alignment does not help at all.
+        frame. 0.0 = alignment does not help at all. NaN when the pair is
+        degenerate (see `is_degenerate`).
         """
-        if self.residual_raw < 1e-9:
+        if self.is_degenerate:
             return float("nan")
         return float(1.0 - self.residual_aligned / self.residual_raw)
 
@@ -95,7 +109,11 @@ def compare_trajectories(control: np.ndarray, perturbed: np.ndarray, axis: str, 
     R, t = kabsch_rigid(P, C)
     aligned = (R @ P.T).T + t
     res = float(np.linalg.norm(aligned - C, axis=1).mean())
-    return FrameFit(axis=axis, seed=seed, residual_raw=raw, residual_aligned=res, n_points=m)
+    # Spatial extent of the control path: the yardstick the residual is
+    # degenerate relative to.
+    scale = float(np.linalg.norm(C - C.mean(axis=0), axis=1).mean())
+    return FrameFit(axis=axis, seed=seed, residual_raw=raw,
+                    residual_aligned=res, n_points=m, scale=scale)
 
 
 def summarize(fits: list[FrameFit]) -> dict[str, dict[str, float]]:
