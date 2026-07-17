@@ -49,6 +49,7 @@ class SweepConfig:
     max_steps: int = 400
     suite: str = "libero_spatial"
     task_id: int = 0
+    checkpoint: str = "HuggingFaceVLA/smolvla_libero"
 
     def trials(self) -> list[tuple[str, float, int]]:
         """Control first: the envelope it defines is needed to read everything else."""
@@ -96,7 +97,7 @@ def run_sweep(cfg: SweepConfig, budget_seconds: float = 540.0, verbose: bool = T
         return {"status": "complete", "done": len(done), "pending": 0}
 
     runner = TrialRunner(
-        suite=cfg.suite, task_id=cfg.task_id,
+        checkpoint=cfg.checkpoint, suite=cfg.suite, task_id=cfg.task_id,
         n_action_steps=cfg.n_action_steps, max_steps=cfg.max_steps,
     )
     t_start = time.time()
@@ -153,6 +154,7 @@ if __name__ == "__main__":
                          "strongest setting, which has the most power per rollout")
     ap.add_argument("--task-id", type=int, default=0)
     ap.add_argument("--suite", default="libero_spatial")
+    ap.add_argument("--checkpoint", default="HuggingFaceVLA/smolvla_libero")
     args = ap.parse_args()
 
     cfg = SweepConfig(
@@ -162,5 +164,6 @@ if __name__ == "__main__":
         seeds=tuple(range(args.seeds)),
         suite=args.suite,
         task_id=args.task_id,
+        checkpoint=args.checkpoint,
     )
     print(json.dumps(run_sweep(cfg, budget_seconds=args.budget)))
