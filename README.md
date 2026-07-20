@@ -69,7 +69,18 @@ Measuring the **gain** — action change per unit embedding change — makes thi
 
 `camera` displaces the embedding along the directions the action head is *most* sensitive to. `noise` displaces it furthest of all, but largely along directions the action head **absorbs** (gain 0.67). Being closer in embedding space does not mean being wrong in ways that matter — and the action-space measurement is what captures "wrong in ways that matter."
 
-**Caveats.** The 24 cells are nested (four magnitudes within each of six axes), so they are not independent and the effective sample is smaller than 24; leave-one-axis-out is the honest test, and it gives a real but modest improvement over the mean. `noise` is the worst-predicted axis (MAE 16.4), where the probe overestimates damage. One task, one policy. The probe ranks and screens; it does not replace measurement.
+**It correlates within every task, but its scale is task-specific.**
+
+| task | n cells | action-probe correlation |
+|---|---|---|
+| 0 | 24 | r = −0.78 (p < 0.0001) |
+| 1 | 6 | r = −0.88 (p = 0.021) |
+| 2 | 6 | r = −0.73 (p = 0.10) |
+| pooled | 36 | r = −0.65 (p = 0.00002) |
+
+Fitting the regression on task 0 and predicting the others: task 2 comes out well (MAE 12.2 pts vs 22.7 baseline), task 1 only marginally (24.6 vs 26.9). So the probe reliably **ranks axes within a task**; its absolute calibration does not transfer between tasks. Use it to decide where to spend rollouts, not to report a number.
+
+**Caveats.** The 24 cells are nested (four magnitudes within each of six axes), so they are not independent and the effective sample is smaller than 24; leave-one-axis-out is the honest test, and it gives a real but modest improvement over the mean. `noise` is the worst-predicted axis (MAE 16.4), where the probe overestimates damage. Everything above is one policy — the cross-model test is in progress. The probe ranks and screens; it does not replace measurement.
 
 ### Full magnitude ladder, task 0
 
