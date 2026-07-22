@@ -35,7 +35,7 @@ The effect sizes are not subtle. A 20°/10cm camera shift costs 56 points of suc
 
 "Camera is the most fragile axis" is a ranking. **"Photometric invariance is free, geometric invariance is not"** is a claim with a consequence: for this class of policy, domain randomisation over lighting, exposure, and colour is close to wasted effort, while viewpoint augmentation is where the robustness budget belongs.
 
-It also has a mechanistic explanation that predicts the result rather than describing it. SmolVLA's vision encoder is a pretrained VLM backbone trained on internet images spanning every imaginable lighting condition — photometric invariance is inherited for free. Nothing in that pretraining teaches it that a scene viewed 15° to the left is the same scene, because the action head learned spatial grounding from a few thousand demonstrations at one fixed camera pose.
+The tempting explanation is that SmolVLA's vision backbone was pretrained on internet images under every imaginable illumination, so photometric invariance is inherited for free, while nothing in that pretraining teaches it that a scene viewed 15° to the left is the same scene. That story is **not yet established** — see [findings](docs/FINDINGS.md) F7. It survives the evidence so far, but the obvious downstream mechanism it implies (a frame error) has been tested and falsified, and the decisive test is a policy *without* an internet-pretrained visual backbone.
 
 ### A cheap probe predicts expensive evaluation
 
@@ -156,15 +156,15 @@ No patches to `site-packages` are needed. If you find yourself writing one, you 
 ## Use
 
 ```bash
-# run a sweep (resumable; re-invoke to continue)
-PYTHONPATH=src python -m faultline.sweep.sweep --out runs/sweep01 --seeds 10
+# run a sweep (resumable; re-invoke to continue). --checkpoint swaps the policy.
+PYTHONPATH=src python -m faultline.sweep.sweep --out runs/mysweep --seeds 30
 
 # regenerate figures + table
 PYTHONPATH=src python -c "
 from pathlib import Path
 from faultline.analysis.profile import load_profile
 from faultline.viz.figures import degradation_grid, fragility_ranking
-p = load_profile(Path('runs/sweep01/trials.jsonl'))
+p = load_profile(Path('runs/mysweep/trials.jsonl'))
 degradation_grid(p, Path('docs/figures/robustness_profile.png'))
 fragility_ranking(p, Path('docs/figures/fragility_ranking.png'))"
 ```
@@ -257,7 +257,7 @@ Next:
 - A second architecture for cross-model comparison — the geometry-vs-appearance split is currently a claim about one policy. ACT or a diffusion policy avoids the π0 packaging problem.
 - Per-step shadow inference to give onset detection adequate temporal resolution
 - Language-rewording and distractor axes (hooks exist; perturbations not yet written)
-- Tier 2 attention capture — with a concrete hypothesis to test: if geometric fragility is a grounding failure, visual attention should collapse off the target under camera shift but not under lighting change
+- Tier 2 attention capture. The obvious mechanism for geometric fragility — a frame error — has been tested and falsified (see [findings](docs/FINDINGS.md) F6), so attention-over-target is now the probe with the most to say about what is actually breaking.
 
 ## Limitations
 
