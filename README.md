@@ -6,6 +6,8 @@ Standard VLA evaluation reports one number per policy: success rate. That is eno
 
 Built on [LeRobot](https://github.com/huggingface/lerobot) and [LIBERO](https://libero-project.github.io/). Runs entirely on a laptop — no CUDA required.
 
+**[Findings log](docs/FINDINGS.md)** — every claim with its status, including the two that were corrected and the one that was falsified.
+
 ---
 
 ## Headline result

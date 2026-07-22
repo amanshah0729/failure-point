@@ -1,0 +1,155 @@
+# Findings log
+
+Every claim this project has made, with its current status. Claims that were
+retracted stay here rather than being deleted — knowing which stories were tried
+and failed is part of the result, and it stops them being re-proposed.
+
+Status key: **CONFIRMED** (replicated or adequately powered) · **SUPPORTED**
+(measured once, plausible, under-powered) · **CORRECTED** (asserted, then found
+wrong) · **FALSIFIED** (predicted, tested, refuted) · **OPEN**.
+
+---
+
+## Behavioural
+
+### F1. Geometry breaks the policy; appearance does not — **CONFIRMED**
+
+Across LIBERO-spatial tasks 0–2 (n=20–30 per cell), the three worst
+perturbation axes are exactly `{camera, blur, noise}` in every task. Mean
+success drop: camera −56, blur −52, noise −43, versus texture −17,
+brightness −8, lighting **+1**.
+
+Under random ordering, two independent replications of the same top-3 set has
+probability ≈1/400.
+
+*Caveat*: within the harmful group the ordering shuffles across tasks, and
+individual photometric axes are noisy at n=20 (`brightness` is *positive* on
+task 2). The claim is about the grouping, not any single axis.
+
+*Prior art*: the direction reproduces [VLATest](https://arxiv.org/abs/2409.12894)
+and LIBERO-Plus. The replication is calibration for the harness, not a new
+result. What is stronger here is that lighting is **exactly** neutral rather
+than merely weaker.
+
+### F2. Executing the full action chunk costs ~27 points — **CONFIRMED**
+
+`n_action_steps` pooled across 3 tasks (20 rollouts/cell): n=1 70%, n=5 70%,
+n=10 68%, n=20 70%, n=30 62%, n=50 **43%**. Flat up to n=20, collapsing at
+full-chunk execution. n=50 is worst on all three tasks; within-task
+best-vs-worst is significant on each (Fisher p = 0.048, 0.041, 0.005).
+
+*Why it matters*: an inference-time default, rarely reported, that moves a
+LIBERO number by 27 points. Two labs quoting results at different settings are
+not comparable and have no way to notice.
+
+### F3. `n_action_steps` swings success 40%→100% non-monotonically — **CORRECTED**
+
+Claimed after a pilot; wrong on both counts. The pilot ran before the LIBERO
+asset fix, where n=1 appeared to score ~0%; re-measured on the corrected stack
+n=1 scores 70%. The apparent interior optimum at n=20 was small-sample noise.
+Superseded by F2.
+
+---
+
+## Mechanistic
+
+### F4. Behavioural damage is not predicted by representation shift — **SUPPORTED**
+
+Vision-tower embedding displacement vs measured rollout damage: r = −0.49
+across 24 cells. `camera` moves the embedding *less than half* as far as
+`brightness` while costing 7× the success.
+
+### F5. The action probe predicts rollout damage — **SUPPORTED**
+
+Single-frame predicted-action displacement vs rollout damage: **r = −0.80**
+(p < 0.00001, 24 cells, task 0). Correlates within every task tested
+(task 0 −0.78, task 1 −0.88, task 2 −0.73). Leave-one-axis-out MAE 8.7 pts vs
+14.0 baseline.
+
+A probe costing ~0.5s predicts a rollout estimate costing ~3.5 min — a ~400×
+cheaper screen for which perturbations deserve rollouts.
+
+*Caveats*: the 24 cells are nested (4 magnitudes × 6 axes) so not independent;
+`noise` is the worst-predicted axis (MAE 16.4); absolute calibration does not
+transfer across tasks (fit on task 0 → task 1 MAE 24.6 vs 26.9 baseline). It
+ranks within a task; it does not report an absolute number.
+
+*Origin*: F4 looked paradoxical until the observation that embedding distance
+is isotropic while the action head is not. Some directions carry task-critical
+information and others carry almost none, so displacement magnitude in
+embedding space is the wrong quantity; displacement in action space weights
+each direction by how much it actually changes behaviour. Gain (Δaction /
+Δrepresentation) makes it explicit: camera 2.25, noise 0.67 — noise moves the
+embedding furthest but along directions the action head absorbs.
+
+### F6. Camera failure is a frame error (right plan, wrong frame) — **FALSIFIED**
+
+Prediction: a camera-perturbed trajectory should be an approximately rigid
+transform of the control trajectory at the same seed. Kabsch alignment over 180
+pairs: noise 42.3%, **camera 29.4%**, blur 26.7%, brightness 24.4%,
+texture 23.5%, lighting 21.4% of deviation explained. Camera is not better
+explained than the perceptual axes; Mann-Whitney vs noise+blur gives p = 0.93,
+no support in the predicted direction.
+
+*Caveat on the test*: explained fractions span a narrow 21–42% band across all
+axes, so the measure may lack sensitivity rather than the hypothesis being
+false. Either way it provides no support. Positive and negative controls are in
+`tests/test_frame.py` so a broken fit cannot manufacture this null.
+
+### F7. Photometric invariance is inherited from VLM pretraining — **OPEN**
+
+The proposed explanation for F1: SmolVLA's vision backbone saw internet images
+under every illumination, so lighting invariance is free, while nothing taught
+it that a rotated view is the same scene. F4 complicates it (lighting *does*
+move the representation least, consistent — but camera moves it little too),
+and F6 removes the obvious downstream story.
+
+The decisive test is a policy **without** an internet-pretrained visual
+backbone. If a from-scratch policy lacks photometric invariance, F7 holds.
+
+### F8. Does any of this generalise beyond SmolVLA? — **OPEN**
+
+Every result above is one policy. Cross-model work in progress with GR00T N1.5.
+π0/π0.5/π0-FAST were attempted and abandoned: all three require a patched
+`transformers` shipped as a directory to copy over `site-packages`, and the
+`[pi]` extra documented upstream does not exist in LeRobot 0.4.4. XVLA
+checkpoints are also unusable — their configs carry `num_actions`,
+`vision_config`, `text_config`, none valid for this version's `XVLAConfig`.
+
+---
+
+## Methodological
+
+These produce wrong numbers rather than errors, which is why they are recorded.
+
+### M1. `set_init_state()` alone does not make LIBERO reproducible — **CONFIRMED**
+robosuite's placement sampler draws from global RNG state, leaving ~1.8 mean
+pixel variation between nominally identical rollouts. Global `numpy`/`random`
+seeding before env construction gives bit-exact repeats.
+
+### M2. Scene perturbations applied before `reset()` are silent no-ops — **CONFIRMED**
+`reset()` restores the compiled MuJoCo model from XML. A perturbation at the
+wrong lifecycle point yields a "perturbed" rollout that is a control rollout
+with different random object placement. The measured effect looks *small*
+rather than *absent*. Hit twice during development; now regression-tested.
+
+### M3. `init_state_id` makes trials order-dependent — **CONFIRMED**
+LeRobot's `LiberoEnv` advances it on every reset and never resets it, so a
+trial's scene depended on how many resets the process had already done. A
+resumed sweep sampled different scenes than a single-pass one, and no
+individual trial could be reproduced in isolation. Fixed by pinning it to the
+seed; regression-tested for order-independence.
+
+### M4. The GitHub LIBERO renders out-of-distribution scenes — **CONFIRMED**
+It produces an olive table and a green robot; the training data has dark wood
+and a white Franka. The policy is then evaluated far out of distribution and
+nothing reports a problem. `lerobot[libero]` depends on `hf-libero`, which
+pulls correct assets. Measured against real training frames: 11.99 vs 30.73
+mean abs difference.
+
+### M5. LeRobot's 180° image rotation is a bug — **CORRECTED**
+Asserted after finding it disagreed with `mujoco.Renderer` ground truth
+(0.00 vs 31.45). Wrong reference: the policy is trained on the
+HuggingFaceVLA/libero dataset, which is itself stored mirrored. Against real
+training frames the 180° rotation wins decisively. **The reference for an
+observation convention is the training data, not the simulator.**
