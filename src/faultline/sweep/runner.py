@@ -95,6 +95,7 @@ class TrialRunner:
         resolution: int = 256,
         max_steps: int = 400,
         n_action_steps: int = 20,
+        dtype: "torch.dtype | None" = None,
     ) -> None:
         from lerobot.configs.policies import PreTrainedConfig
         from lerobot.envs.configs import LiberoEnv as LiberoEnvCfg
@@ -120,7 +121,24 @@ class TrialRunner:
         cfg = PreTrainedConfig.from_pretrained(checkpoint)
         self.policy_type = cfg.type
         policy_cls = get_policy_class(cfg.type)
-        self.policy = policy_cls.from_pretrained(checkpoint).to(device).eval()
+
+        # `from_pretrained` constructs the module at the default dtype and then
+        # loads weights into it, so a 2.7B-parameter checkpoint peaks near 11GB
+        # in float32 -- more than this machine has free, which sends it to swap
+        # and effectively hangs. Setting the default dtype first means the
+        # module is *built* in the target precision and never materialises at
+        # float32. Only applied when asked, since float32 is right for the
+        # small policies and safest by default.
+        prev_dtype = torch.get_default_dtype()
+        try:
+            if dtype is not None:
+                torch.set_default_dtype(dtype)
+            self.policy = policy_cls.from_pretrained(checkpoint)
+        finally:
+            torch.set_default_dtype(prev_dtype)
+        if dtype is not None:
+            self.policy = self.policy.to(dtype)
+        self.policy = self.policy.to(device).eval()
         self.policy.config.n_action_steps = n_action_steps
         self.pre, self.post = make_pre_post_processors(
             self.policy.config, checkpoint,

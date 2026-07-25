@@ -153,3 +153,23 @@ Asserted after finding it disagreed with `mujoco.Renderer` ground truth
 HuggingFaceVLA/libero dataset, which is itself stored mirrored. Against real
 training frames the 180° rotation wins decisively. **The reference for an
 observation convention is the training data, not the simulator.**
+
+### M6. A 2.7B policy needs explicit bf16 construction on 24GB — **CONFIRMED**
+`from_pretrained` builds the module at the default dtype and *then* loads
+weights into it, so a 2.7B-parameter checkpoint peaks near 11GB in float32.
+On a 24GB machine with ~9GB reclaimable that goes to swap and the process
+appears to hang rather than fail — the first attempt sat for 10+ minutes with
+swap pinned at 15.4/16.4GB and no output.
+
+Setting `torch.set_default_dtype(torch.bfloat16)` *before* `from_pretrained`
+means the module is built in the target precision and never materialises at
+float32, halving peak memory. `TrialRunner(dtype=...)` exposes this; float32
+remains the default because it is right for the small policies and safest.
+
+Related: GR00T checkpoints pull a second, separate backbone
+(`nvidia/GR00T-N1.5-3B`, 5.4GB) at load time in addition to the fine-tuned
+weights (7.6GB), so budget ~13GB of disk, not 7.6GB.
+
+*Aside worth recording*: `vm_stat` reports pages, and Apple Silicon uses 16KB
+pages, not the 4KB most examples assume. Computing free memory with 4096 gives
+a figure 4x too small and makes a healthy machine look exhausted.
