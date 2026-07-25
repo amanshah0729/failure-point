@@ -59,11 +59,19 @@ Vision-tower embedding displacement vs measured rollout damage: r = −0.49
 across 24 cells. `camera` moves the embedding *less than half* as far as
 `brightness` while costing 7× the success.
 
-### F5. The action probe predicts rollout damage — **SUPPORTED**
+### F5. The action probe predicts rollout damage — **CONFIRMED (2 tasks)**
 
-Single-frame predicted-action displacement vs rollout damage: **r = −0.80**
-(p < 0.00001, 24 cells, task 0). Correlates within every task tested
-(task 0 −0.78, task 1 −0.88, task 2 −0.73). Leave-one-axis-out MAE 8.7 pts vs
+Single-frame predicted-action displacement vs rollout damage, at full
+magnitude-ladder resolution on two independent tasks:
+
+| task | cells | representation probe | action probe |
+|---|---|---|---|
+| 0 | 24 | r = −0.49 (p = 0.014) | **r = −0.78 (p < 0.0001)** |
+| 2 | 24 | r = −0.21 (p = 0.32, ns) | **r = −0.61 (p = 0.0015)** |
+
+Also correlates at magnitude 1.0 on task 1 (r = −0.88, n=6). The action probe
+beats the representation probe on both tasks, and on task 2 the representation
+probe carries no signal at all. Leave-one-axis-out on task 0: MAE 8.7 pts vs
 14.0 baseline.
 
 A probe costing ~0.5s predicts a rollout estimate costing ~3.5 min — a ~400×
