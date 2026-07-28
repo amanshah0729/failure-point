@@ -50,7 +50,9 @@ For a fixed scene, perturb it and measure how far the policy's **predicted actio
 | 0 | 24 | r = −0.49 (p = 0.014) | **r = −0.78 (p < 0.0001)** |
 | 2 | 24 | r = −0.21 (p = 0.32, ns) | **r = −0.61 (p = 0.0015)** |
 
-The action probe wins on both, and on task 2 the representation probe carries no signal at all. Leave-one-axis-out on task 0 — fit on five axes, predict the held-out sixth — gives **MAE 8.7 points vs 14.0 for guessing the mean**, so it generalises to perturbation types it has not seen. That is a ~400× cheaper screen for deciding which perturbations are worth spending rollouts on.
+The action probe wins on both, and on task 2 the representation probe carries no signal at all.
+
+**Numerical extrapolation to an unseen axis does not replicate, though.** Leave-one-axis-out (fit on five axes, predict the sixth) gives MAE 8.5 vs a 14.0 baseline on task 0 — a 40% improvement — but 18.3 vs 18.7 on task 2, which is no better than guessing the mean. So the honest claim is that the probe is a **monotone screen** (larger action deviation reliably means worse, on both tasks) rather than a calibrated predictor. Use it to rank axes and decide where to spend rollouts — a ~400× cheaper screen — not to report a predicted success rate.
 
 ### Why the representation probe was the wrong measurement
 

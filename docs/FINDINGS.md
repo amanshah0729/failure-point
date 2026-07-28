@@ -71,8 +71,24 @@ magnitude-ladder resolution on two independent tasks:
 
 Also correlates at magnitude 1.0 on task 1 (r = −0.88, n=6). The action probe
 beats the representation probe on both tasks, and on task 2 the representation
-probe carries no signal at all. Leave-one-axis-out on task 0: MAE 8.7 pts vs
-14.0 baseline.
+probe carries no signal at all.
+
+**But numerical extrapolation to an unseen axis does *not* replicate.**
+Leave-one-axis-out (fit on five axes, predict the sixth):
+
+| task | LOAO MAE | baseline (predict the mean) | improvement |
+|---|---|---|---|
+| 0 | 8.5 pts | 14.0 pts | 40% |
+| 2 | 18.3 pts | 18.7 pts | **2%** |
+
+On task 0 it extrapolates usefully; on task 2 it is no better than guessing the
+mean. So the defensible claim is narrower than it first appeared: the probe is
+a **monotone screen** — cells with larger action deviation are reliably worse,
+on both tasks — but it is not a calibrated predictor of how much worse, and it
+cannot be trusted to put a number on a perturbation type it has not seen.
+
+Use it to rank axes and decide where to spend rollouts. Do not use it to report
+a predicted success rate.
 
 A probe costing ~0.5s predicts a rollout estimate costing ~3.5 min — a ~400×
 cheaper screen for which perturbations deserve rollouts.
