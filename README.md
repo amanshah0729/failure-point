@@ -43,14 +43,14 @@ Measuring robustness properly is expensive: ~30 rollouts per cell to get a usabl
 
 ![Action probe](docs/figures/action_probe.png)
 
-For a fixed scene, perturb it and measure how far the policy's **predicted action** moves — one forward pass, no rollouts. Against the measured rollout damage across all 24 (axis, magnitude) cells:
+For a fixed scene, perturb it and measure how far the policy's **predicted action** moves — one forward pass, no rollouts. Against measured rollout damage, at full magnitude-ladder resolution on two independent tasks:
 
-| probe | correlation with rollout success drop |
-|---|---|
-| vision-representation shift | r = −0.49 (p = 0.014) |
-| **predicted-action shift** | **r = −0.80 (p < 0.00001)** |
+| task | cells | representation probe | **action probe** |
+|---|---|---|---|
+| 0 | 24 | r = −0.49 (p = 0.014) | **r = −0.78 (p < 0.0001)** |
+| 2 | 24 | r = −0.21 (p = 0.32, ns) | **r = −0.61 (p = 0.0015)** |
 
-Leave-one-axis-out — fit on five axes, predict the held-out sixth — gives **MAE 8.7 points vs 14.0 for guessing the mean**. So it generalises to perturbation types it has not seen, imperfectly but usefully. That is a ~400× cheaper screen for which perturbations are worth spending rollouts on.
+The action probe wins on both, and on task 2 the representation probe carries no signal at all. Leave-one-axis-out on task 0 — fit on five axes, predict the held-out sixth — gives **MAE 8.7 points vs 14.0 for guessing the mean**, so it generalises to perturbation types it has not seen. That is a ~400× cheaper screen for deciding which perturbations are worth spending rollouts on.
 
 ### Why the representation probe was the wrong measurement
 

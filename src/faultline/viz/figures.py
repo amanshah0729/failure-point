@@ -438,3 +438,53 @@ def action_probe_scatter(cells: list[tuple[str, float, float]], out: Path) -> Pa
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def action_probe_replication(panels: list[tuple[str, list[tuple[str, float, float]]]], out: Path) -> Path:
+    """Probe-vs-damage scatter, one panel per task.
+
+    The single-task version answers "does this correlate"; this answers "does it
+    correlate again on data it was not developed against", which is the question
+    that decides whether the probe is a tool or a coincidence. Panels share
+    axes so the slopes are visually comparable.
+    """
+    n = len(panels)
+    fig, axs = plt.subplots(1, n, figsize=(5.6 * n, 4.9), sharex=True, sharey=True)
+    fig.patch.set_facecolor(SURFACE)
+    axs = np.atleast_1d(axs)
+    geometric = {"camera", "blur", "noise"}
+
+    for ax, (title, cells) in zip(axs, panels):
+        _style(ax)
+        xs = np.array([c[1] for c in cells])
+        ys = np.array([c[2] for c in cells])
+        m, b = np.polyfit(xs, ys, 1)
+        gx = np.linspace(xs.min() * 0.9, xs.max() * 1.05, 40)
+        ax.plot(gx, m * gx + b, color=MUTED, lw=1.5, ls=(0, (4, 3)), zorder=2)
+        for (name, x, y) in cells:
+            col = RED if name.split("@")[0] in geometric else BLUE
+            ax.plot([x], [y], marker="o", ms=7.5, mfc=col, mec=SURFACE, mew=1.3, zorder=5)
+        r = np.corrcoef(xs, ys)[0, 1]
+        ax.axhline(0, color=INK_2, lw=1.0, zorder=3)
+        ax.set_title(f"{title}    r = {r:.2f}", fontsize=11.5, color=INK,
+                     fontweight="700", loc="left", pad=8)
+        ax.set_xlabel("single-frame action deviation", fontsize=9, color=INK_2)
+    axs[0].set_ylabel("rollout success drop (pts)", fontsize=9, color=INK_2)
+
+    from matplotlib.lines import Line2D
+    axs[0].legend(handles=[
+        Line2D([], [], marker="o", ls="", mfc=RED, mec=SURFACE, ms=7.5, label="geometric"),
+        Line2D([], [], marker="o", ls="", mfc=BLUE, mec=SURFACE, ms=7.5, label="photometric"),
+    ], frameon=False, fontsize=9, loc="lower left")
+
+    fig.suptitle("The probe replicates on an independent task",
+                 fontsize=13.5, color=INK, fontweight="700", x=0.012, ha="left", y=1.0)
+    fig.text(0.012, 0.935,
+             "24 (axis, magnitude) cells per task, 30 and 20 rollouts per cell. "
+             "One forward pass predicts a measurement costing ~3.5 minutes.",
+             fontsize=9, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out
