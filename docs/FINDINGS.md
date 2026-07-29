@@ -133,12 +133,37 @@ backbone. If a from-scratch policy lacks photometric invariance, F7 holds.
 
 ### F8. Does any of this generalise beyond SmolVLA? — **OPEN**
 
-Every result above is one policy. Cross-model work in progress with GR00T N1.5.
-π0/π0.5/π0-FAST were attempted and abandoned: all three require a patched
-`transformers` shipped as a directory to copy over `site-packages`, and the
-`[pi]` extra documented upstream does not exist in LeRobot 0.4.4. XVLA
-checkpoints are also unusable — their configs carry `num_actions`,
-`vision_config`, `text_config`, none valid for this version's `XVLAConfig`.
+Every result above is one policy. Three second-model candidates were attempted:
+
+**π0 / π0.5 / π0-FAST — abandoned.** All three require a patched `transformers`
+shipped as a directory to copy over `site-packages`, and the `[pi]` extra
+documented upstream does not exist in LeRobot 0.4.4.
+
+**XVLA — unusable.** Every checkpoint's config carries `num_actions`,
+`vision_config`, `text_config`; none are valid fields for this version's
+`XVLAConfig`.
+
+**GR00T N1.5 — five separate blockers, each found by following the traceback
+after clearing the last.** Recorded because the sequence illustrates how much
+of "running a second model" is version archaeology rather than science:
+
+1. *FlashAttention hardcoded.* The Eagle2.5-VL backbone pins `flash_attention_2`,
+   a CUDA-only kernel. LeRobot's `_handle_flash_attention_compatibility()`
+   prints "Will use fallback attention mechanism" but does not switch anything —
+   there is no fallback. Upstream bug.
+2. *The setting is duplicated in five places* — hub remote code (×2), LeRobot's
+   vendored copy (×2), and LeRobot's own home cache, which it copies the vendor
+   files into and then loads from, including a stored value in `config.json`.
+   Patching the vendor directory alone is silently insufficient because the
+   home-cache copy wins. Handled by `scripts/patch_groot_attention.py`.
+3. *float32 construction OOMs.* See M6 — needs explicit bf16.
+4. *A tied-weight key aborts loading.* `GrootPolicy.from_pretrained` overrides
+   the base `strict=False` with `strict=True`, so one redundant
+   `embed_tokens.weight` key fails the whole load.
+5. *The processor factory drops caller overrides.* LeRobot's GR00T branch
+   (marked "TODO: Temporary patch") rebuilds the override dicts from scratch,
+   discarding the device redirect a non-CUDA machine requires — and it fails
+   only *after* the 2.7B policy has finished loading.
 
 ---
 
