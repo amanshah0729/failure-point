@@ -253,6 +253,8 @@ Working: perturbation engine, resumable sweeps, Wilson intervals + Holm-correcte
 
 **~1,600 rollouts logged** in `docs/data/` — `sweep02_trials.jsonl` (magnitude ladder, task 0), `replan01.jsonl` (replanning horizon, 3 tasks), plus per-task cross-replication runs.
 
+**Cross-model status: infrastructure complete, result not obtained.** GR00T N1.5 now loads and runs on Apple Silicon after clearing five separate blockers (see [findings](docs/FINDINGS.md) F8, plus `scripts/patch_groot_attention.py`), but its control baseline is **0/6** with actions ~17× too small — a normalization bug that is not yet fixed. **No cross-model comparison is reported**, because a second policy scoring 0/6 would measure the bug rather than the model. Every result in this repo is therefore still one policy.
+
 **π0 / π0.5: attempted and abandoned.** Both are genuinely open (Apache 2.0 via `openpi`) and `lerobot/pi05_libero_finetuned_v044` downloads fine, but all three variants (π0, π0.5, π0-FAST) require a patched `transformers` shipped as a directory to copy over `site-packages`; the `[pi]` extra documented upstream does not exist in LeRobot 0.4.4. Getting it running means either moving off the version everything here is verified against, or hand-patching `site-packages` — the same class of fragility this setup deliberately eliminated. Deferred rather than forced.
 
 Next:

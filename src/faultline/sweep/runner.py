@@ -165,6 +165,24 @@ class TrialRunner:
         )
         self._install_chunk_capture()
 
+    @staticmethod
+    def _libero_dataset_stats():
+        """Normalization statistics GR00T's processor needs to unnormalize actions.
+
+        LeRobot's factory forwards a `dataset_stats` kwarg that callers rarely
+        supply; without it the unnormalize step is a no-op and the policy emits
+        normalized actions straight into the environment -- roughly 17x too
+        small, which looks like a policy that moves but never finishes rather
+        than like an error. Loading them from the training dataset is what the
+        factory expects.
+        """
+        try:
+            from lerobot.datasets.lerobot_dataset import LeRobotDatasetMetadata
+
+            return LeRobotDatasetMetadata("HuggingFaceVLA/libero").stats
+        except Exception:
+            return None
+
     def _make_groot_processors(self, checkpoint: str, dev_override: dict):
         """Rebuild GR00T's processor pipelines without losing the device override.
 
@@ -180,13 +198,20 @@ class TrialRunner:
         from lerobot.utils.constants import ACTION
 
         action_dim = self.policy.config.output_features[ACTION].shape[0]
+        # Do NOT pass stats=None. The factory does (it forwards an absent
+        # dataset_stats kwarg), but an explicit None overwrites the
+        # normalization statistics that the step would otherwise restore from
+        # the checkpoint's saved state -- leaving actions un-unnormalized and
+        # roughly 17x too small, which shows up as a policy that moves but
+        # never completes anything rather than as an error.
+        stats = self._libero_dataset_stats()
         pre_over = {
-            "groot_pack_inputs_v3": {"stats": None, "normalize_min_max": True},
+            "groot_pack_inputs_v3": {"stats": stats, "normalize_min_max": True},
             **dev_override,
         }
         post_over = {
             "groot_action_unpack_unnormalize_v1": {
-                "stats": None, "normalize_min_max": True, "env_action_dim": action_dim,
+                "stats": stats, "normalize_min_max": True, "env_action_dim": action_dim,
             },
             **dev_override,
         }

@@ -165,6 +165,23 @@ of "running a second model" is version archaeology rather than science:
    discarding the device redirect a non-CUDA machine requires — and it fails
    only *after* the 2.7B policy has finished loading.
 
+**Outcome: GR00T now loads and runs on Apple Silicon at 10.4 steps/s — but it
+is NOT validated and was NOT used for any comparison.** Its control baseline is
+**0/6**, and its actions have |a| mean ≈ 0.055 against SmolVLA's ≈ 1.2, with
+the end-effector travelling 0.47m per episode against ~2.5m. That 17x scale
+deficit is the signature of actions reaching the environment still normalized.
+Neither omitting the `stats` override (so the checkpoint's saved state
+supplies them) nor passing real statistics from the training dataset changed
+the action scale, so the unnormalize step is not applying them for a reason not
+yet identified.
+
+**No cross-model result is reported.** A second policy scoring 0/6 cannot
+support a claim about generalisation; the comparison would measure the bug, not
+the model. F8 therefore stays OPEN. What exists now is the infrastructure —
+`TrialRunner` is policy-agnostic, sweeps take `--checkpoint`, and
+`analysis/compare.py` plus `scripts/patch_groot_attention.py` are in place — so
+the experiment is one fixed action-scaling bug away rather than one week away.
+
 ---
 
 ## Methodological
