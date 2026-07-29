@@ -166,14 +166,35 @@ of "running a second model" is version archaeology rather than science:
    only *after* the 2.7B policy has finished loading.
 
 **Outcome: GR00T now loads and runs on Apple Silicon at 10.4 steps/s — but it
-is NOT validated and was NOT used for any comparison.** Its control baseline is
-**0/6**, and its actions have |a| mean ≈ 0.055 against SmolVLA's ≈ 1.2, with
-the end-effector travelling 0.47m per episode against ~2.5m. That 17x scale
-deficit is the signature of actions reaching the environment still normalized.
-Neither omitting the `stats` override (so the checkpoint's saved state
-supplies them) nor passing real statistics from the training dataset changed
-the action scale, so the unnormalize step is not applying them for a reason not
-yet identified.
+is NOT validated and was NOT used for any comparison.** Control baseline is
+**0/6**. It under-actuates: per-element mean |action| ≈ 0.05 against SmolVLA's
+≈ 0.30 and a training-set action std of 0.34–0.44, with the end-effector
+travelling 0.3–0.5m per episode against SmolVLA's ~2.5m. Roughly a 6x deficit.
+
+*(An earlier note here said 17x. That compared GR00T's per-element mean |a|
+against SmolVLA's L2 norm over 7 dimensions — different quantities. The
+like-for-like figure is ~6x.)*
+
+Ruled out by direct measurement:
+- **Weight loading.** The one key that `strict=True` rejected
+  (`embed_tokens.weight`) is genuinely redundant — the loaded parameter matches
+  the checkpoint tensor exactly (151680x2048, `allclose` True). Nothing was
+  silently dropped.
+- **The postprocessor.** Its unnormalize step is correctly configured after
+  construction (`stats` populated with 9 keys, `env_action_dim=7`,
+  `normalize_min_max=True`, device `mps`), and it barely changes magnitude:
+  raw chunk 0.103 -> executed 0.076. The smallness originates in the model.
+- **Normalization statistics.** Tried three ways — `stats=None`, omitted so the
+  checkpoint's saved state supplies them, and real statistics loaded from the
+  training dataset. No effect on action scale.
+- **Chunk-length mismatch.** The raw chunk is 16 steps although the config
+  declares 50; running with `n_action_steps` of 20, 16 and 8 all give 0/4.
+
+Remaining hypotheses, untested: the checkpoint is an early training run (its
+siblings are named `-5k` and `-50k`, suggesting step counts, while this one is
+unlabelled), or the input conditioning GR00T expects differs from what the
+LIBERO env pipeline supplies (e.g. an embodiment tag) in a way that does not
+error but degrades the policy.
 
 **No cross-model result is reported.** A second policy scoring 0/6 cannot
 support a claim about generalisation; the comparison would measure the bug, not
