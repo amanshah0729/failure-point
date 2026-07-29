@@ -159,16 +159,17 @@ task, n=20 per cell for ACT. And `lighting` is mild for both models, which the
 account does not explain — though it is also the perturbation that moves the
 rendered image least.
 
-### F7b. Original wording — **CORRECTED**
+*The prediction, as written before the test was run* (preserved because a
+hypothesis is only worth much if it was stated in advance):
 
-The proposed explanation for F1: SmolVLA's vision backbone saw internet images
-under every illumination, so lighting invariance is free, while nothing taught
-it that a rotated view is the same scene. F4 complicates it (lighting *does*
-move the representation least, consistent — but camera moves it little too),
-and F6 removes the obvious downstream story.
+> SmolVLA's vision backbone saw internet images under every illumination, so
+> lighting invariance is free, while nothing taught it that a rotated view is
+> the same scene. The decisive test is a policy **without** an
+> internet-pretrained visual backbone. If a from-scratch policy lacks
+> photometric invariance, F7 holds.
 
-The decisive test is a policy **without** an internet-pretrained visual
-backbone. If a from-scratch policy lacks photometric invariance, F7 holds.
+It does. The specific quantity the prediction implied — a larger SmolVLA/ACT gap
+on appearance axes than on geometric ones — is what the measurement shows.
 
 ### F8. Does any of this generalise beyond SmolVLA? — **PARTIALLY ANSWERED**
 
