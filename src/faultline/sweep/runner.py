@@ -96,6 +96,7 @@ class TrialRunner:
         max_steps: int = 400,
         n_action_steps: int = 20,
         dtype: "torch.dtype | None" = None,
+        load_kwargs: dict | None = None,
     ) -> None:
         from lerobot.configs.policies import PreTrainedConfig
         from lerobot.envs.configs import LiberoEnv as LiberoEnvCfg
@@ -133,7 +134,7 @@ class TrialRunner:
         try:
             if dtype is not None:
                 torch.set_default_dtype(dtype)
-            self.policy = policy_cls.from_pretrained(checkpoint)
+            self.policy = policy_cls.from_pretrained(checkpoint, **(load_kwargs or {}))
         finally:
             torch.set_default_dtype(prev_dtype)
         if dtype is not None:
