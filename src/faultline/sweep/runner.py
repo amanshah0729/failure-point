@@ -142,18 +142,69 @@ class TrialRunner:
         self.policy = self.policy.to(device).eval()
         self.policy.config.n_action_steps = n_action_steps
         # Checkpoints bake the training device into their processor configs, so
-        # both pipelines need redirecting -- the postprocessor carries its own
-        # device_processor step and a checkpoint trained on CUDA fails here even
+        # both pipelines need redirecting -- each carries its own
+        # device_processor step and a CUDA-trained checkpoint fails here even
         # after the policy itself has loaded fine.
-        self.pre, self.post = make_pre_post_processors(
-            self.policy.config, checkpoint,
-            preprocessor_overrides={"device_processor": {"device": device}},
-            postprocessor_overrides={"device_processor": {"device": device}},
-        )
+        #
+        # LeRobot's factory has a GR00T-specific branch (marked "TODO: Temporary
+        # patch") that rebuilds the override dicts from scratch, silently
+        # discarding whatever the caller passed. For that policy we therefore
+        # construct the pipelines ourselves, merging its required overrides with
+        # ours instead of letting one clobber the other.
+        dev_override = {"device_processor": {"device": device}}
+        if self.policy_type == "groot":
+            self.pre, self.post = self._make_groot_processors(checkpoint, dev_override)
+        else:
+            self.pre, self.post = make_pre_post_processors(
+                self.policy.config, checkpoint,
+                preprocessor_overrides=dev_override,
+                postprocessor_overrides=dev_override,
+            )
         self.env_pre, self.env_post = make_env_pre_post_processors(
             env_cfg=self.env_cfg, policy_cfg=self.policy.config
         )
         self._install_chunk_capture()
+
+    def _make_groot_processors(self, checkpoint: str, dev_override: dict):
+        """Rebuild GR00T's processor pipelines without losing the device override.
+
+        Mirrors the GR00T branch of `lerobot.policies.factory.make_pre_post_processors`
+        -- the same two step overrides it injects -- but keeps the caller's
+        device redirect, which that branch drops.
+        """
+        from lerobot.processor.pipeline import PolicyProcessorPipeline
+        from lerobot.processor.converters import (
+            batch_to_transition, transition_to_batch,
+            policy_action_to_transition, transition_to_policy_action,
+        )
+        from lerobot.utils.constants import ACTION
+
+        action_dim = self.policy.config.output_features[ACTION].shape[0]
+        pre_over = {
+            "groot_pack_inputs_v3": {"stats": None, "normalize_min_max": True},
+            **dev_override,
+        }
+        post_over = {
+            "groot_action_unpack_unnormalize_v1": {
+                "stats": None, "normalize_min_max": True, "env_action_dim": action_dim,
+            },
+            **dev_override,
+        }
+        pre = PolicyProcessorPipeline.from_pretrained(
+            pretrained_model_name_or_path=checkpoint,
+            config_filename="policy_preprocessor.json",
+            overrides=pre_over,
+            to_transition=batch_to_transition,
+            to_output=transition_to_batch,
+        )
+        post = PolicyProcessorPipeline.from_pretrained(
+            pretrained_model_name_or_path=checkpoint,
+            config_filename="policy_postprocessor.json",
+            overrides=post_over,
+            to_transition=policy_action_to_transition,
+            to_output=transition_to_policy_action,
+        )
+        return pre, post
 
     def _install_chunk_capture(self) -> None:
         """Capture the full predicted chunk at each replan, for free.
