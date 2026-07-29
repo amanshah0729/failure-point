@@ -12,30 +12,36 @@ Built on [LeRobot](https://github.com/huggingface/lerobot) and [LIBERO](https://
 
 ## Headline result
 
-**This policy is invariant to how the scene *looks* and fragile to how the scene is *structured* — and that split replicates across every task tested.**
+**Robustness is not a property of task performance — and the action probe generalises across architectures.**
 
-![Cross-task replication](docs/figures/cross_task.png)
+![Cross-model](docs/figures/cross_model.png)
 
-Success drop vs control at maximum perturbation, SmolVLA on LIBERO-spatial tasks 0–2, n=20 per cell (420 rollouts):
+Two policies with the same interface, measured through an identical pipeline. ACT scores **higher on the unperturbed task** and collapses under almost every perturbation:
 
-| axis | what it changes | task 0 | task 1 | task 2 | mean |
-|---|---|---|---|---|---|
-| `camera` | viewpoint geometry | −53 | −50 | −65 | **−56** |
-| `blur` | high-frequency detail | −40 | −55 | −60 | **−52** |
-| `noise` | local structure | −43 | −60 | −25 | **−43** |
-| `texture` | surface colour | −27 | −10 | −15 | −17 |
-| `brightness` | exposure | −13 | −25 | +15 | −8 |
-| `lighting` | illumination, direction, colour | +7 | +15 | −20 | **+1** |
+| axis | SmolVLA (450M, VLM backbone) | ACT (52M, no VLM) | gap |
+|---|---|---|---|
+| control | 77% | **90%** | — |
+| `camera` | −53 | −80 | 27 |
+| `blur` | −40 | −90 | 50 |
+| `noise` | −43 | −90 | 47 |
+| **`texture`** | **−27** | **−80** | **53** |
+| **`brightness`** | **−13** | **−90** | **77** |
+| `lighting` | +7 | −5 | 12 |
 
-**In all three tasks the three worst axes are exactly `{camera, blur, noise}`** — the three that destroy spatial information. Under a null hypothesis of random ordering, two independent replications of the same top-3 set has probability ~1/400.
+A benchmark number would rank ACT above SmolVLA. Under a 40% exposure change ACT loses **90 points** and SmolVLA loses **13**. Success rate cannot see that.
 
-The effect sizes are not subtle. A 20°/10cm camera shift costs 56 points of success. A 60% change in illumination intensity plus a 25° change in light direction costs **nothing** — lighting averages +1, i.e. slightly *better* than control.
+### Three things this settles
 
-### Why this is the useful framing
+**1. The action probe transfers across architectures — r = −0.89 (p = 0.018) on ACT.**
+It was developed on a 450M VLA with a VLM backbone and language conditioning; it works, with a *stronger* correlation, on a 52M encoder-decoder transformer with a ResNet and no language at all. Correlations now measured: SmolVLA task 0 −0.78, task 2 −0.61, task 1 −0.88, ACT −0.89. That is the difference between a coincidence and a tool.
 
-"Camera is the most fragile axis" is a ranking. **"Photometric invariance is free, geometric invariance is not"** is a claim with a consequence: for this class of policy, domain randomisation over lighting, exposure, and colour is close to wasted effort, while viewpoint augmentation is where the robustness budget belongs.
+**2. The geometry-vs-appearance split is SmolVLA-specific.** ACT is destroyed by everything except lighting (−80 to −90 across five axes). The clean split reported below replicates across *tasks* but not across *models*, so it is a property of that policy, not of manipulation policies generally.
 
-The tempting explanation is that SmolVLA's vision backbone was pretrained on internet images under every imaginable illumination, so photometric invariance is inherited for free, while nothing in that pretraining teaches it that a scene viewed 15° to the left is the same scene. That story is **not yet established** — see [findings](docs/FINDINGS.md) F7. It survives the evidence so far, but the obvious downstream mechanism it implies (a frame error) has been tested and falsified, and the decisive test is a policy *without* an internet-pretrained visual backbone.
+**3. Photometric robustness tracks the pretrained backbone (F7 supported).** The two largest gaps are exactly the appearance axes: `brightness` 77 points and `texture` 53. SmolVLA's vision encoder was pretrained on internet images under every imaginable illumination; ACT's ResNet learned from a few thousand LIBERO demonstrations at fixed lighting. The prediction was that a policy without an internet-pretrained backbone would lack photometric invariance, and that is what the measurement shows.
+
+Caveats: one task, n=20 per cell for ACT, and the two models differ in size as well as backbone, so "no VLM pretraining" and "smaller" are not separated here. `lighting` is mild for both, which the story does not explain — it is also the perturbation that moves the image least.
+
+### The SmolVLA picture in detail
 
 ### A cheap probe predicts expensive evaluation
 

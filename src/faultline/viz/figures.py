@@ -488,3 +488,55 @@ def action_probe_replication(panels: list[tuple[str, list[tuple[str, float, floa
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def cross_model(sm_damage: dict, act_damage: dict, sm_ctrl: float, act_ctrl: float,
+                out: Path) -> Path:
+    """Per-axis damage for two architectures side by side.
+
+    Paired bars rather than two panels: the claim is about the *difference*
+    between the models on each axis, and paired bars put the two numbers
+    adjacent so the reader compares them directly instead of across a gap.
+    """
+    axes = [a for a in ("camera", "blur", "noise", "texture", "brightness", "lighting")
+            if a in sm_damage and a in act_damage]
+    x = np.arange(len(axes))
+    w = 0.38
+
+    fig, ax = plt.subplots(figsize=(10.6, 4.9))
+    fig.patch.set_facecolor(SURFACE)
+    _style(ax)
+    ax.grid(False, axis="x")
+
+    sm = [sm_damage[a] for a in axes]
+    ac = [act_damage[a] for a in axes]
+    ax.bar(x - w / 2, sm, w * 0.92, color=BLUE, zorder=3,
+           label=f"SmolVLA  450M, VLM backbone  (control {sm_ctrl:.0f}%)")
+    ax.bar(x + w / 2, ac, w * 0.92, color=RED, zorder=3,
+           label=f"ACT  52M, no VLM  (control {act_ctrl:.0f}%)")
+    ax.axhline(0, color=INK_2, lw=1.2, zorder=4)
+
+    # Call out the axes where the two models most disagree. Anchored just under
+    # the zero line rather than under the bars, which vary in depth and would
+    # otherwise collide with the legend.
+    for i, a in enumerate(axes):
+        gap = sm_damage[a] - act_damage[a]
+        if gap > 45:
+            ax.annotate(f"{gap:.0f} pt gap", (i, 4.5), ha="center",
+                        fontsize=9.5, color=INK, fontweight="700", zorder=6)
+
+    ax.set_xticks(x); ax.set_xticklabels(axes, fontsize=10.5)
+    ax.set_ylabel("success drop vs each model's own control (pts)", fontsize=9, color=INK_2)
+    ax.set_ylim(min(min(sm), min(ac)) - 10, 14)
+    ax.legend(frameon=False, fontsize=9, loc="lower right", ncol=2)
+    ax.set_title("Robustness is not a property of task performance",
+                 fontsize=13, color=INK, fontweight="700", loc="left", pad=10)
+    fig.text(0.012, 0.905,
+             "ACT scores higher than SmolVLA on the unperturbed task and collapses under almost "
+             "every perturbation. LIBERO-spatial task 0, magnitude 1.0.",
+             fontsize=9, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.89))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out

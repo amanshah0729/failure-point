@@ -27,10 +27,30 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
-# The SigLIP tower inside SmolVLA. Its output is the visual token sequence the
-# action expert attends over, so it is the natural place to ask "did the model's
-# view of the scene change".
-VISION_TOWER = "model.vlm_with_expert.vlm.model.vision_model"
+# Where the visual encoder lives differs per architecture, so the probe searches
+# a candidate list rather than assuming one. SmolVLA exposes a SigLIP tower
+# inside its VLM; ACT uses a plain ResNet backbone. Order matters: the most
+# specific path first, so a policy that has several matching modules resolves to
+# the one that actually encodes the image.
+VISION_TOWER_CANDIDATES = (
+    "model.vlm_with_expert.vlm.model.vision_model",  # SmolVLA
+    "model.backbone",                                # ACT
+    "model.vision_encoder",
+    "model.image_encoder",
+    "model.obs_encoder",                             # diffusion policy
+)
+
+# Retained for callers that pass an explicit name.
+VISION_TOWER = VISION_TOWER_CANDIDATES[0]
+
+
+def find_vision_tower(policy) -> str | None:
+    """First candidate module that exists on this policy, else None."""
+    named = dict(policy.named_modules())
+    for name in VISION_TOWER_CANDIDATES:
+        if name in named:
+            return name
+    return None
 
 
 @dataclass(frozen=True)
@@ -45,13 +65,20 @@ class ShiftResult:
                 f"rel_L2={self.relative_l2:.4f}  (n={self.n_seeds})")
 
 
-def capture_vision_features(policy, batch: dict, module_name: str = VISION_TOWER) -> np.ndarray:
+def capture_vision_features(policy, batch: dict, module_name: str | None = None) -> np.ndarray:
     """Pooled visual features for one observation.
 
     Registers a temporary forward hook rather than relying on
     `output_hidden_states`, because the fused VLM+expert wrapper does not
     reliably surface intermediate outputs through its public call signature.
     """
+    if module_name is None:
+        module_name = find_vision_tower(policy)
+        if module_name is None:
+            raise KeyError(
+                "no known vision module on this policy; add its path to "
+                "VISION_TOWER_CANDIDATES"
+            )
     named = dict(policy.named_modules())
     if module_name not in named:
         raise KeyError(

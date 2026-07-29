@@ -12,7 +12,13 @@ wrong) · **FALSIFIED** (predicted, tested, refuted) · **OPEN**.
 
 ## Behavioural
 
-### F1. Geometry breaks the policy; appearance does not — **CONFIRMED**
+### F1. Geometry breaks the policy; appearance does not — **CONFIRMED for SmolVLA; does NOT generalise**
+
+**Scope correction.** The split replicates across tasks but *not* across models.
+ACT is destroyed by every axis except lighting (−80 to −90 on five of six), so
+there is no geometry/appearance structure in its profile at all. F1 is a
+property of SmolVLA, not of manipulation policies.
+
 
 Across LIBERO-spatial tasks 0–2 (n=20–30 per cell), the three worst
 perturbation axes are exactly `{camera, blur, noise}` in every task. Mean
@@ -59,7 +65,15 @@ Vision-tower embedding displacement vs measured rollout damage: r = −0.49
 across 24 cells. `camera` moves the embedding *less than half* as far as
 `brightness` while costing 7× the success.
 
-### F5. The action probe predicts rollout damage — **CONFIRMED (2 tasks)**
+### F5. The action probe predicts rollout damage — **CONFIRMED (2 tasks, 2 architectures)**
+
+Now also validated on a second architecture: **ACT, r = −0.89 (p = 0.018)**. The
+probe was developed against a 450M VLA with a VLM backbone and language
+conditioning; it transfers, with a stronger correlation, to a 52M
+encoder-decoder transformer with a ResNet encoder and no language input. All
+measurements to date: SmolVLA task 0 −0.78, task 2 −0.61, task 1 −0.88,
+ACT task 0 −0.89.
+
 
 Single-frame predicted-action displacement vs rollout damage, at full
 magnitude-ladder resolution on two independent tasks:
@@ -120,7 +134,32 @@ axes, so the measure may lack sensitivity rather than the hypothesis being
 false. Either way it provides no support. Positive and negative controls are in
 `tests/test_frame.py` so a broken fit cannot manufacture this null.
 
-### F7. Photometric invariance is inherited from VLM pretraining — **OPEN**
+### F7. Photometric invariance is inherited from VLM pretraining — **SUPPORTED**
+
+The decisive test was a policy without an internet-pretrained visual backbone.
+ACT (52M, ResNet trained from LIBERO demonstrations only) versus SmolVLA (450M,
+SigLIP tower pretrained on internet images), same task, same pipeline:
+
+| axis | SmolVLA | ACT | gap |
+|---|---|---|---|
+| **brightness** | −13 | −90 | **77** |
+| **texture** | −27 | −80 | **53** |
+| blur | −40 | −90 | 50 |
+| noise | −43 | −90 | 47 |
+| camera | −53 | −80 | 27 |
+| lighting | +7 | −5 | 12 |
+
+**The two largest gaps are exactly the appearance axes**, as predicted. ACT is
+more fragile everywhere, but the excess is far greater on photometric
+perturbations than on geometric ones.
+
+*Caveats.* The models differ in size (450M vs 52M) as well as in backbone
+pretraining, so those two explanations are not separated by this experiment. One
+task, n=20 per cell for ACT. And `lighting` is mild for both models, which the
+account does not explain — though it is also the perturbation that moves the
+rendered image least.
+
+### F7b. Original wording — **CORRECTED**
 
 The proposed explanation for F1: SmolVLA's vision backbone saw internet images
 under every illumination, so lighting invariance is free, while nothing taught
@@ -131,7 +170,21 @@ and F6 removes the obvious downstream story.
 The decisive test is a policy **without** an internet-pretrained visual
 backbone. If a from-scratch policy lacks photometric invariance, F7 holds.
 
-### F8. Does any of this generalise beyond SmolVLA? — **OPEN**
+### F8. Does any of this generalise beyond SmolVLA? — **PARTIALLY ANSWERED**
+
+A second architecture was obtained: **ACT** (`ishandotsh/act_libero_spatial_test`,
+52M), which loads cleanly in LeRobot 0.4.4 with no patches, scores 18/20 on the
+unperturbed task, and produces actions at the same scale as SmolVLA (0.296 vs
+0.30). Answers so far: the action probe (F5) **does** generalise; the
+geometry/appearance split (F1) **does not**; photometric robustness tracks
+backbone pretraining (F7).
+
+Still open: only two architectures, one task for the comparison, and the ACT
+checkpoint is labelled "test" so its provenance is unverified.
+
+The failed candidates are recorded below because the failure modes are the
+substance of "just run a second model".
+
 
 Every result above is one policy. Three second-model candidates were attempted:
 

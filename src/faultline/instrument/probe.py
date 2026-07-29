@@ -90,9 +90,18 @@ class ActionProbe:
             o = self.r._apply_sensor(p, spec, o)
         return self.r.pre(o)
 
-    def _measure(self, batch: dict, seed: int) -> tuple[np.ndarray, np.ndarray | None]:
-        """Vision features and the predicted action chunk for one observation."""
-        feat = capture_vision_features(self.r.policy, batch)
+    def _measure(self, batch: dict, seed: int) -> tuple[np.ndarray | None, np.ndarray | None]:
+        """Vision features and the predicted action chunk for one observation.
+
+        Feature capture degrades to None on architectures whose visual encoder
+        is not in the candidate list -- the action measurement is the one the
+        headline result depends on, and it must not be lost because the
+        representation probe could not find a module.
+        """
+        try:
+            feat = capture_vision_features(self.r.policy, batch)
+        except (KeyError, RuntimeError):
+            feat = None
         # Pin the sampler so the action delta reflects the observation, not noise.
         torch.manual_seed(seed)
         self.r.policy.reset()
@@ -123,8 +132,10 @@ class ActionProbe:
                     f1, a1 = self._measure(self._batch([(p, spec)], seed), seed)
                     if a1 is None or a1.shape != a0.shape:
                         continue
+                    d_rep = (relative_l2(f0, f1)
+                             if (f0 is not None and f1 is not None) else float("nan"))
                     acc.setdefault((name, m), []).append(
-                        (relative_l2(f0, f1), float(np.linalg.norm(a1 - a0) / a0n))
+                        (d_rep, float(np.linalg.norm(a1 - a0) / a0n))
                     )
             if verbose:
                 print(f"  probe seed {seed} done", flush=True)
