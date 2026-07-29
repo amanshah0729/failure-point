@@ -141,9 +141,14 @@ class TrialRunner:
             self.policy = self.policy.to(dtype)
         self.policy = self.policy.to(device).eval()
         self.policy.config.n_action_steps = n_action_steps
+        # Checkpoints bake the training device into their processor configs, so
+        # both pipelines need redirecting -- the postprocessor carries its own
+        # device_processor step and a checkpoint trained on CUDA fails here even
+        # after the policy itself has loaded fine.
         self.pre, self.post = make_pre_post_processors(
             self.policy.config, checkpoint,
             preprocessor_overrides={"device_processor": {"device": device}},
+            postprocessor_overrides={"device_processor": {"device": device}},
         )
         self.env_pre, self.env_post = make_env_pre_post_processors(
             env_cfg=self.env_cfg, policy_cfg=self.policy.config
