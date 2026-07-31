@@ -39,7 +39,24 @@ It was developed on a 450M VLA with a VLM backbone and language conditioning; it
 
 **3. Photometric robustness tracks the pretrained backbone (F7 supported).** The two largest gaps are exactly the appearance axes: `brightness` 77 points and `texture` 53. SmolVLA's vision encoder was pretrained on internet images under every imaginable illumination; ACT's ResNet learned from a few thousand LIBERO demonstrations at fixed lighting. The prediction was that a policy without an internet-pretrained backbone would lack photometric invariance, and that is what the measurement shows.
 
-Caveats: one task, n=20 per cell for ACT, and the two models differ in size as well as backbone, so "no VLM pretraining" and "smaller" are not separated here. `lighting` is mild for both, which the story does not explain — it is also the perturbation that moves the image least.
+Caveats: one task, n=20 per cell for ACT, and the two models differ in size, backbone pretraining **and** language conditioning at once, so those explanations are not separated here. `lighting` is mild for both, which the story does not explain — it is also the perturbation that moves the image least.
+
+### Does it hold outside one task suite?
+
+Every SmolVLA result above came from `libero_spatial` — the suite built to vary spatial arrangement, and therefore plausibly the one most biased toward camera sensitivity. Repeating at magnitude 1.0 on two more suites (140 rollouts each):
+
+| axis | spatial | object | goal | mean |
+|---|---|---|---|---|
+| **camera** | −53 | −95 | −45 | **−64** |
+| **noise** | −43 | −70 | −50 | **−54** |
+| blur | −40 | −80 | −15 | −45 |
+| brightness | −13 | −55 | −26 | −32 |
+| texture | −27 | −15 | −20 | −21 |
+| **lighting** | +7 | −15 | +0 | **−3** |
+
+**Camera and noise are top-2 in all three suites; lighting is mildest in all three.** So camera fragility is not an artifact of suite choice.
+
+But the exact worst-3 set is **not** stable — on `libero_goal` it becomes `{noise, camera, brightness}`, with `blur` falling from −80 to −15. Rank agreement is significant only for spatial-vs-object (ρ = +0.84, p = 0.036). `blur`, `brightness` and `texture` are suite-dependent; camera fragility and lighting invariance are not.
 
 ### The SmolVLA picture in detail
 

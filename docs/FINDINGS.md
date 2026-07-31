@@ -12,30 +12,53 @@ wrong) · **FALSIFIED** (predicted, tested, refuted) · **OPEN**.
 
 ## Behavioural
 
-### F1. Geometry breaks the policy; appearance does not — **CONFIRMED for SmolVLA; does NOT generalise**
+### F1. What breaks the policy — **scoped down twice**
 
-**Scope correction.** The split replicates across tasks but *not* across models.
-ACT is destroyed by every axis except lighting (−80 to −90 on five of six), so
-there is no geometry/appearance structure in its profile at all. F1 is a
-property of SmolVLA, not of manipulation policies.
+**Original claim**: the three worst axes are exactly `{camera, blur, noise}`,
+replicated across LIBERO-spatial tasks 0–2. That held within one suite. Two
+later checks each narrowed it.
 
+**Check 1 — other models.** ACT has no such structure: it loses 80–90 points on
+five of six axes. The geometry/appearance split is a property of SmolVLA, not of
+manipulation policies (see F7).
 
-Across LIBERO-spatial tasks 0–2 (n=20–30 per cell), the three worst
-perturbation axes are exactly `{camera, blur, noise}` in every task. Mean
-success drop: camera −56, blur −52, noise −43, versus texture −17,
-brightness −8, lighting **+1**.
+**Check 2 — other task suites.** All the original tasks came from
+`libero_spatial`, which is *specifically constructed* to vary spatial
+arrangement and is therefore plausibly the suite most sensitive to camera
+perturbation. Repeating at magnitude 1.0 on `libero_object` and `libero_goal`
+(140 rollouts each, SmolVLA):
 
-Under random ordering, two independent replications of the same top-3 set has
-probability ≈1/400.
+| axis | spatial | object | goal | mean |
+|---|---|---|---|---|
+| **camera** | −53 | −95 | −45 | **−64** |
+| **noise** | −43 | −70 | −50 | **−54** |
+| blur | −40 | −80 | −15 | −45 |
+| brightness | −13 | −55 | −26 | −32 |
+| texture | −27 | −15 | −20 | −21 |
+| **lighting** | +7 | −15 | +0 | **−3** |
 
-*Caveat*: within the harmful group the ordering shuffles across tasks, and
-individual photometric axes are noisy at n=20 (`brightness` is *positive* on
-task 2). The claim is about the grouping, not any single axis.
+Control rates differ substantially (77% / 95% / 50%), so these are drops
+relative to each suite's own baseline.
 
-*Prior art*: the direction reproduces [VLATest](https://arxiv.org/abs/2409.12894)
-and LIBERO-Plus. The replication is calibration for the harness, not a new
-result. What is stronger here is that lighting is **exactly** neutral rather
-than merely weaker.
+**What survives all three suites:**
+- **`camera` is top-2 everywhere** and the worst axis overall (mean −64).
+- **`noise` is top-2 everywhere** (mean −54).
+- **`lighting` is consistently the mildest** (mean −3, and *positive* on two of
+  three suites).
+
+**What does not survive:**
+- The exact worst-3 set. On `libero_goal` it is `{noise, camera, brightness}` —
+  `blur` drops out, falling from −80 on `object` to −15 on `goal`.
+- Rank agreement is significant only between spatial and object
+  (Spearman ρ = +0.84, p = 0.036); spatial–goal (ρ = +0.71, p = 0.111) and
+  object–goal (ρ = +0.49, p = 0.321) are not.
+
+So `blur`, `brightness` and `texture` are **suite-dependent**, while camera
+fragility and lighting invariance are stable properties of this policy.
+
+*Prior art*: the camera direction reproduces
+[VLATest](https://arxiv.org/abs/2409.12894) and LIBERO-Plus, so it is
+calibration for the harness rather than a new result.
 
 ### F2. Executing the full action chunk costs ~27 points — **CONFIRMED**
 
