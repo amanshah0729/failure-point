@@ -305,6 +305,40 @@ with 0% false positives but only 18% recall.
 object, hidden-state trajectories) rather than action deviation alone, and a
 predictor trained on failure labels rather than a single hand-chosen statistic.
 
+### F10. Does an unreported knob flip the ranking between two policies? — **NO (null)**
+
+`n_action_steps` is an inference-time choice, rarely reported, worth 27 points
+on a single policy (F2). If two policies peaked at different settings, the
+published ordering of those policies would depend on a number nobody states.
+
+Measured the full grid: 2 policies x 5 settings x 20 seeds = 200 rollouts,
+LIBERO-spatial task 0, identical seeds in every cell.
+
+| n_action_steps | ACT | SmolVLA | margin (ACT − SmolVLA) |
+|---|---|---|---|
+| 5 | 85% | 60% | +25 |
+| 10 | 90% | 75% | +15 |
+| 20 | 90% | 80% | +10 |
+| 30 | 70% | 80% | **−10** |
+| 50 | 70% | 50% | +20 |
+
+The ordering *appears* to flip at n=30, and the margin spans 35 points. Neither
+survives testing:
+
+- the n=30 cell on its own: Fisher exact **p = 0.716**
+- model x setting interaction (likelihood-ratio vs the additive model):
+  **chi2 = 3.80, df = 4, p = 0.434**
+
+**So the apparent flip is sampling noise at n=20 per cell.** The setting moves
+both policies in broadly the same direction, and the ranking is not
+demonstrably unstable.
+
+This is the honest outcome and it is reassuring for the literature: the knob
+matters a lot for the absolute number (F2) but there is no evidence here that
+it reorders models. A real interaction, if one exists, is smaller than this
+design can detect — resolving it would need roughly 50+ seeds per cell.
+
+
 ---
 
 ## Methodological
