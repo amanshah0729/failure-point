@@ -362,3 +362,39 @@ weights (7.6GB), so budget ~13GB of disk, not 7.6GB.
 *Aside worth recording*: `vm_stat` reports pages, and Apple Silicon uses 16KB
 pages, not the 4KB most examples assume. Computing free memory with 4096 gives
 a figure 4x too small and makes a healthy machine look exhausted.
+
+---
+
+## Prior-art check (run late — a process failure worth recording)
+
+This check should have happened on day one. It did not, and two days went into
+validating a method that the literature already covers. Recorded here so the
+repo does not overclaim and so the mistake is visible.
+
+**The action probe (F5) is not novel.**
+
+- [FIPER](https://arxiv.org/abs/2510.09459) (Oct 2025) predicts generative-policy
+  failure at runtime from two signals: out-of-distribution detection in the
+  policy's embedding space (random network distillation) and an **action-chunk
+  entropy score**, aggregated over short windows and calibrated with conformal
+  prediction. Same signal family as F5, applied to the harder per-episode
+  problem that F9 only reaches AUC 0.61 on.
+- [Critical Interval MSE](https://arxiv.org/abs/2606.29898) (Jun 2026) is an
+  offline proxy for policy quality reaching **Spearman −0.87**, better than this
+  probe's −0.76 (different target — checkpoint quality rather than perturbation
+  damage — but the same "predict rollout outcome cheaply" goal).
+- Perturbation selection has already been cast as a multi-armed bandit with UCB
+  to find the most harmful perturbations automatically, which is this probe's
+  use case.
+- World-model policy evaluation (Ctrl-World, WPE, dWorldEval) attacks the same
+  expense problem from another direction.
+
+**What survives as a contribution**: careful replication, a set of honest
+negative results, five silent-corruption bugs in the LIBERO/LeRobot stack, and a
+tested harness. Not a new method.
+
+**The one open tension**: FIPER uses embedding-space OOD as one of its two
+signals. Measured directly here (F4), embedding displacement carries no signal
+for predicting perturbation damage (r = −0.40, p = 0.43) while action-space
+displacement gives −0.76. Whether embedding-OOD adds anything over action
+uncertainty alone is testable and is pursued in F10.
