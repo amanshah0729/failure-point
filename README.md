@@ -53,6 +53,22 @@ ACT scores **higher** than SmolVLA on the unperturbed task (90% vs 77%) and coll
 
 The two largest gaps are exactly the appearance axes (`brightness` 77, `texture` 53). ACT has no internet-pretrained visual backbone, which is what the [pre-registered prediction](docs/FINDINGS.md) said would happen. Caveat: the models differ in size, pretraining **and** language conditioning at once, so those are not separated here.
 
+### What this does *not* do: predict individual failures
+
+The probe above is **axis-level** — it ranks which perturbation *types* are dangerous. A more valuable question is **episode-level**: will *this particular rollout* fail? That is what a runtime safety monitor needs.
+
+Measured on 1,440 perturbed trials, using action deviation over the first 20 steps (before failure can manifest):
+
+| test | AUC |
+|---|---|
+| pooled | 0.721 |
+| within-axis | 0.577 |
+| **within task × axis** (strictest) | **0.611** (p = 0.0005) |
+
+**Real but not usable.** The pooled figure mostly encodes which perturbation was applied. Conditioned on that, AUC ≈ 0.61 — against ~0.85+ needed to halt a robot on. It works for `camera` (0.799) and is *below chance* for `noise` (0.461) and `blur` (0.458).
+
+Recorded as [F9](docs/FINDINGS.md) because the episode-level question matters more than the axis-level one, and the honest answer is that this harness cannot yet answer it.
+
 ### The SmolVLA picture in detail
 
 ### A cheap probe predicts expensive evaluation

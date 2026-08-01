@@ -253,6 +253,58 @@ the model. F8 therefore stays OPEN. What exists now is the infrastructure —
 `analysis/compare.py` plus `scripts/patch_groot_attention.py` are in place — so
 the experiment is one fixed action-scaling bug away rather than one week away.
 
+### F9. Can we predict *this episode* will fail, before it fails? — **WEAKLY; not usable**
+
+A different question from F5. F5 asks "how damaging is this perturbation *type*
+on average" (axis-level, useful for allocating evaluation budget). This asks
+"will *this specific rollout* fail" (episode-level, which is what a runtime
+safety monitor would need).
+
+Predictor: mean action deviation over the **first 20 steps** against the control
+rollout at the same seed — early enough that failure cannot yet have manifested.
+1,440 perturbed trials across 12 tasks, each with a matched control.
+
+| test | AUC |
+|---|---|
+| pooled across all trials | 0.721 |
+| **within-axis** | **0.577** |
+| **within task x axis** (strictest) | **0.611** (median 0.609, Wilcoxon vs 0.5 p = 0.0005) |
+
+The pooled 0.721 is inflated: most of it encodes *which perturbation was
+applied* rather than which episode fails. Conditioning on that, the signal is
+statistically real (p = 0.0005) and practically weak.
+
+It is also very uneven across axes:
+
+| axis | within-axis AUC |
+|---|---|
+| **camera** | **0.799** |
+| brightness | 0.685 |
+| lighting | 0.553 |
+| texture | 0.507 |
+| noise | 0.461 |
+| blur | 0.458 |
+
+**For geometric perturbation it works; for perceptual corruption it is at or
+below chance.** A plausible reading is that a shifted camera produces an
+immediately mis-aimed reach that is visible in the first chunk, whereas noise
+and blur degrade the policy gradually and stochastically, so the first 20 steps
+carry no information about which rollouts will recover.
+
+**Verdict.** AUC 0.61 is far from deployable — a runtime monitor would want
+~0.85+ before halting a robot. Reported because the episode-level question is
+more valuable than the axis-level one, and because the honest measurement is
+that we cannot currently answer it.
+
+*Related negatives*: the naive form of this idea — score an observation by its
+distance from the training distribution — is F4, and it fails outright
+(r = -0.40, p = 0.43). Chunk-shift-based onset detection is a third attempt
+with 0% false positives but only 18% recall.
+
+**What would be needed**: per-step internal signals (attention over the target
+object, hidden-state trajectories) rather than action deviation alone, and a
+predictor trained on failure labels rather than a single hand-chosen statistic.
+
 ---
 
 ## Methodological
