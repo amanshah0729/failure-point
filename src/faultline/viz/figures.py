@@ -540,3 +540,68 @@ def cross_model(sm_damage: dict, act_damage: dict, sm_ctrl: float, act_ctrl: flo
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def battery_summary(per_task: dict, probe_r: dict, out: Path, floor_tasks: tuple = ()) -> Path:
+    """Left: per-axis damage across every task. Right: probe correlation per task.
+
+    A strip plot rather than bars because the claim is about *consistency* --
+    that every task agrees on which axes are dangerous. Means alone would hide
+    whether that agreement exists, and error bars would imply a distributional
+    assumption the 12 points do not support.
+    """
+    AX = ["camera", "blur", "noise", "brightness", "texture", "lighting"]
+    geometric = {"camera", "blur", "noise"}
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.4, 5.0),
+                                   gridspec_kw={"width_ratios": [1.35, 1]})
+    fig.patch.set_facecolor(SURFACE)
+
+    _style(ax1)
+    rng = np.random.default_rng(0)
+    for i, a in enumerate(AX):
+        vals = [per_task[t][a] for t in per_task if a in per_task[t]]
+        col = RED if a in geometric else BLUE
+        jitter = rng.uniform(-0.13, 0.13, size=len(vals))
+        ax1.scatter(np.full(len(vals), i) + jitter, vals, s=42, color=col,
+                    edgecolor=SURFACE, linewidth=1.1, zorder=5, alpha=0.95)
+        m = float(np.mean(vals))
+        ax1.plot([i - 0.30, i + 0.30], [m, m], color=INK, lw=2.4, zorder=6)
+        ax1.annotate(f"{m:+.0f}", (i, 12), ha="center", fontsize=9.5,
+                     color=INK, fontweight="700")
+    ax1.axhline(0, color=INK_2, lw=1.1, zorder=4)
+    ax1.set_xticks(range(len(AX))); ax1.set_xticklabels(AX, fontsize=10)
+    ax1.set_ylabel("success drop vs each task's own control (pts)", fontsize=9, color=INK_2)
+    ax1.set_ylim(-100, 22)
+    ax1.set_title(f"Damage per axis, {len(per_task)} tasks x 4 suites",
+                  fontsize=11.5, color=INK, fontweight="700", loc="left", pad=8)
+
+    _style(ax2)
+    names = list(probe_r)
+    vals = [probe_r[n] for n in names]
+    ypos = np.arange(len(names))[::-1]
+    cols = [MUTED if n in floor_tasks else BLUE for n in names]
+    ax2.barh(ypos, vals, height=0.62, color=cols, zorder=3)
+    ax2.axvline(0, color=INK_2, lw=1.1, zorder=4)
+    ax2.axvline(float(np.mean(vals)), color=RED, lw=1.8, ls=(0, (4, 3)), zorder=5)
+    ax2.annotate(f"mean {np.mean(vals):+.2f}", (np.mean(vals), len(names) - 0.2),
+                 ha="center", fontsize=9.5, color=RED, fontweight="700")
+    ax2.set_yticks(ypos)
+    ax2.set_yticklabels([n.replace("libero_", "").replace("_t", " t") for n in names], fontsize=8.5)
+    ax2.set_xlim(-1.0, 0.08)
+    ax2.set_xlabel("action-probe correlation with rollout damage", fontsize=9, color=INK_2)
+    ax2.set_title("Probe works on every task", fontsize=11.5, color=INK,
+                  fontweight="700", loc="left", pad=8)
+    ax2.grid(False, axis="y"); ax2.grid(True, axis="x", color=GRID, linewidth=0.8)
+
+    fig.suptitle("Bulletproofing: 12 tasks, 4 suites, 1,680 rollouts",
+                 fontsize=13.5, color=INK, fontweight="700", x=0.012, ha="left", y=1.0)
+    fig.text(0.012, 0.935,
+             "Red = axes that degrade spatial structure. One of them is the single worst axis on "
+             "every task; no photometric axis ever is. Grey bar = task excluded for floor effect.",
+             fontsize=9, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out

@@ -12,51 +12,46 @@ Built on [LeRobot](https://github.com/huggingface/lerobot) and [LIBERO](https://
 
 ## Headline result
 
-**Robustness is not a property of task performance — and the action probe generalises across architectures.**
+**12 tasks · 4 suites · 1,680 rollouts.** Every task measured with identical seeds and settings, each compared against its own control.
+
+![Battery](docs/figures/battery.png)
+
+### 1. A single forward pass predicts robustness — on every task tested
+
+| | |
+|---|---|
+| Correlation with rollout damage | negative on **12/12 tasks** |
+| Mean / median r | **−0.76 / −0.82** |
+| \|r\| > 0.5 | 10 of 12 |
+| Wilcoxon signed-rank vs 0 | **p = 0.00024** |
+| Robust to dropping the one floor-effect task | 11 tasks, mean −0.76, p = 0.00049 |
+
+Also holds on a **second architecture** (ACT, r = −0.89) — see below.
+
+The probe costs **~0.5 s**. The rollout estimate it predicts costs **~3.5 min**. That is a ~400× cheaper screen for deciding which perturbations deserve a real evaluation.
+
+### 2. The dangerous axes are the same everywhere
+
+| axis | mean drop | worst on N tasks |
+|---|---|---|
+| `camera` | **−58** | 4 |
+| `blur` | **−52** | 4 |
+| `noise` | **−48** | 4 |
+| `brightness` | −28 | 0 |
+| `texture` | −17 | 0 |
+| `lighting` | **−1** | 0 |
+
+**The single worst axis is `camera`, `blur`, or `noise` on all 12 tasks. No photometric axis is ever worst on any task.** Lighting averages −1 — a 60% intensity change, 25° direction change and colour cast cost this policy nothing.
+
+Earlier I scoped this claim down after `libero_goal` disturbed the exact worst-*three* set. With 12 tasks the robust statement is about which axis is **worst**, and it holds without exception.
+
+### 3. Robustness is not task performance
+
+ACT scores **higher** than SmolVLA on the unperturbed task (90% vs 77%) and collapses under almost everything — losing **90 points** to a brightness change that costs SmolVLA **13**.
 
 ![Cross-model](docs/figures/cross_model.png)
 
-Two policies with the same interface, measured through an identical pipeline. ACT scores **higher on the unperturbed task** and collapses under almost every perturbation:
-
-| axis | SmolVLA (450M, VLM backbone) | ACT (52M, no VLM) | gap |
-|---|---|---|---|
-| control | 77% | **90%** | — |
-| `camera` | −53 | −80 | 27 |
-| `blur` | −40 | −90 | 50 |
-| `noise` | −43 | −90 | 47 |
-| **`texture`** | **−27** | **−80** | **53** |
-| **`brightness`** | **−13** | **−90** | **77** |
-| `lighting` | +7 | −5 | 12 |
-
-A benchmark number would rank ACT above SmolVLA. Under a 40% exposure change ACT loses **90 points** and SmolVLA loses **13**. Success rate cannot see that.
-
-### Three things this settles
-
-**1. The action probe transfers across architectures — r = −0.89 (p = 0.018) on ACT.**
-It was developed on a 450M VLA with a VLM backbone and language conditioning; it works, with a *stronger* correlation, on a 52M encoder-decoder transformer with a ResNet and no language at all. Correlations now measured: SmolVLA task 0 −0.78, task 2 −0.61, task 1 −0.88, ACT −0.89. That is the difference between a coincidence and a tool.
-
-**2. The geometry-vs-appearance split is SmolVLA-specific.** ACT is destroyed by everything except lighting (−80 to −90 across five axes). The clean split reported below replicates across *tasks* but not across *models*, so it is a property of that policy, not of manipulation policies generally.
-
-**3. Photometric robustness tracks the pretrained backbone (F7 supported).** The two largest gaps are exactly the appearance axes: `brightness` 77 points and `texture` 53. SmolVLA's vision encoder was pretrained on internet images under every imaginable illumination; ACT's ResNet learned from a few thousand LIBERO demonstrations at fixed lighting. The prediction was that a policy without an internet-pretrained backbone would lack photometric invariance, and that is what the measurement shows.
-
-Caveats: one task, n=20 per cell for ACT, and the two models differ in size, backbone pretraining **and** language conditioning at once, so those explanations are not separated here. `lighting` is mild for both, which the story does not explain — it is also the perturbation that moves the image least.
-
-### Does it hold outside one task suite?
-
-Every SmolVLA result above came from `libero_spatial` — the suite built to vary spatial arrangement, and therefore plausibly the one most biased toward camera sensitivity. Repeating at magnitude 1.0 on two more suites (140 rollouts each):
-
-| axis | spatial | object | goal | mean |
-|---|---|---|---|---|
-| **camera** | −53 | −95 | −45 | **−64** |
-| **noise** | −43 | −70 | −50 | **−54** |
-| blur | −40 | −80 | −15 | −45 |
-| brightness | −13 | −55 | −26 | −32 |
-| texture | −27 | −15 | −20 | −21 |
-| **lighting** | +7 | −15 | +0 | **−3** |
-
-**Camera and noise are top-2 in all three suites; lighting is mildest in all three.** So camera fragility is not an artifact of suite choice.
-
-But the exact worst-3 set is **not** stable — on `libero_goal` it becomes `{noise, camera, brightness}`, with `blur` falling from −80 to −15. Rank agreement is significant only for spatial-vs-object (ρ = +0.84, p = 0.036). `blur`, `brightness` and `texture` are suite-dependent; camera fragility and lighting invariance are not.
+The two largest gaps are exactly the appearance axes (`brightness` 77, `texture` 53). ACT has no internet-pretrained visual backbone, which is what the [pre-registered prediction](docs/FINDINGS.md) said would happen. Caveat: the models differ in size, pretraining **and** language conditioning at once, so those are not separated here.
 
 ### The SmolVLA picture in detail
 

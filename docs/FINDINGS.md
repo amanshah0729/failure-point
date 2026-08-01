@@ -12,49 +12,40 @@ wrong) · **FALSIFIED** (predicted, tested, refuted) · **OPEN**.
 
 ## Behavioural
 
-### F1. What breaks the policy — **scoped down twice**
+### F1. Which axes break the policy — **CONFIRMED (12 tasks, 4 suites)**
 
-**Original claim**: the three worst axes are exactly `{camera, blur, noise}`,
-replicated across LIBERO-spatial tasks 0–2. That held within one suite. Two
-later checks each narrowed it.
+Measured on a 3-task x 4-suite battery, 140 rollouts per task, 1,680 total, all
+with identical seeds and settings. Drops are relative to each task's own
+control (which ranges 5%-95%, so absolute rates are not comparable across
+tasks; the ordering is).
 
-**Check 1 — other models.** ACT has no such structure: it loses 80–90 points on
-five of six axes. The geometry/appearance split is a property of SmolVLA, not of
-manipulation policies (see F7).
+| axis | mean drop | worst on N of 12 tasks |
+|---|---|---|
+| `camera` | **−58** | 4 |
+| `blur` | **−52** | 4 |
+| `noise` | **−48** | 4 |
+| `brightness` | −28 | 0 |
+| `texture` | −17 | 0 |
+| `lighting` | **−1** | 0 |
 
-**Check 2 — other task suites.** All the original tasks came from
-`libero_spatial`, which is *specifically constructed* to vary spatial
-arrangement and is therefore plausibly the suite most sensitive to camera
-perturbation. Repeating at magnitude 1.0 on `libero_object` and `libero_goal`
-(140 rollouts each, SmolVLA):
+**The single worst axis is `camera`, `blur` or `noise` on every one of the 12
+tasks, and no photometric axis is ever worst on any task.** Holds after
+excluding `libero_10/t0`, whose 5% control makes its drops unreliable (11/11).
 
-| axis | spatial | object | goal | mean |
-|---|---|---|---|---|
-| **camera** | −53 | −95 | −45 | **−64** |
-| **noise** | −43 | −70 | −50 | **−54** |
-| blur | −40 | −80 | −15 | −45 |
-| brightness | −13 | −55 | −26 | −32 |
-| texture | −27 | −15 | −20 | −21 |
-| **lighting** | +7 | −15 | +0 | **−3** |
+`lighting` averages −1: a 60% intensity change, 25 degrees of direction change
+and a colour cast cost this policy nothing measurable.
 
-Control rates differ substantially (77% / 95% / 50%), so these are drops
-relative to each suite's own baseline.
+**History of this claim, because it was narrowed twice before being confirmed
+in a different form.** The original version — "the worst *three* axes are
+exactly {camera, blur, noise}" — was based on 3 tasks in one suite. It failed
+on `libero_goal`, where `blur` fell to −15 and `brightness` entered the top
+three. The 12-task battery shows that the *set* of three is genuinely unstable
+while the *identity of the worst axis* is not. The surviving claim is the one
+that was measured against more data, not the one that sounded strongest.
 
-**What survives all three suites:**
-- **`camera` is top-2 everywhere** and the worst axis overall (mean −64).
-- **`noise` is top-2 everywhere** (mean −54).
-- **`lighting` is consistently the mildest** (mean −3, and *positive* on two of
-  three suites).
-
-**What does not survive:**
-- The exact worst-3 set. On `libero_goal` it is `{noise, camera, brightness}` —
-  `blur` drops out, falling from −80 on `object` to −15 on `goal`.
-- Rank agreement is significant only between spatial and object
-  (Spearman ρ = +0.84, p = 0.036); spatial–goal (ρ = +0.71, p = 0.111) and
-  object–goal (ρ = +0.49, p = 0.321) are not.
-
-So `blur`, `brightness` and `texture` are **suite-dependent**, while camera
-fragility and lighting invariance are stable properties of this policy.
+**Scope.** SmolVLA only. ACT shows no such structure — it loses 80–90 points on
+five of six axes (see F7). This is a property of one policy, not of manipulation
+policies.
 
 *Prior art*: the camera direction reproduces
 [VLATest](https://arxiv.org/abs/2409.12894) and LIBERO-Plus, so it is
@@ -88,60 +79,42 @@ Vision-tower embedding displacement vs measured rollout damage: r = −0.49
 across 24 cells. `camera` moves the embedding *less than half* as far as
 `brightness` while costing 7× the success.
 
-### F5. The action probe predicts rollout damage — **CONFIRMED (2 tasks, 2 architectures)**
+### F5. The action probe predicts rollout damage — **CONFIRMED (12 tasks, 2 architectures)**
 
-Now also validated on a second architecture: **ACT, r = −0.89 (p = 0.018)**. The
-probe was developed against a 450M VLA with a VLM backbone and language
-conditioning; it transfers, with a stronger correlation, to a 52M
-encoder-decoder transformer with a ResNet encoder and no language input. All
-measurements to date: SmolVLA task 0 −0.78, task 2 −0.61, task 1 −0.88,
-ACT task 0 −0.89.
+A single forward pass measures how far a perturbation moves the policy's
+predicted action. That quantity predicts what a 20-rollout experiment would say.
 
+Across the 3-task x 4-suite battery:
 
-Single-frame predicted-action displacement vs rollout damage, at full
-magnitude-ladder resolution on two independent tasks:
+| | |
+|---|---|
+| correlation negative | **12 of 12 tasks** |
+| mean / median r | **−0.76 / −0.82** |
+| \|r\| > 0.5 | 10 of 12 |
+| Wilcoxon signed-rank vs 0 | **p = 0.00024** |
+| excluding the floor-effect task | 11 tasks, mean −0.76, p = 0.00049 |
 
-| task | cells | representation probe | action probe |
-|---|---|---|---|
-| 0 | 24 | r = −0.49 (p = 0.014) | **r = −0.78 (p < 0.0001)** |
-| 2 | 24 | r = −0.21 (p = 0.32, ns) | **r = −0.61 (p = 0.0015)** |
+Per-task r: −0.66, −0.89, −0.87, −0.88, −0.50, −0.49, −0.82, −0.85, −0.90,
+−0.76, −0.82, −0.66.
 
-Also correlates at magnitude 1.0 on task 1 (r = −0.88, n=6). The action probe
-beats the representation probe on both tasks, and on task 2 the representation
-probe carries no signal at all.
+**Second architecture**: ACT gives r = −0.89 (p = 0.018). The probe was
+developed against a 450M VLA with a VLM backbone and language conditioning; it
+transfers, with a stronger correlation, to a 52M encoder-decoder transformer
+with a ResNet encoder and no language input at all.
 
-**But numerical extrapolation to an unseen axis does *not* replicate.**
-Leave-one-axis-out (fit on five axes, predict the sixth):
+**Cost**: ~0.5s versus ~3.5 minutes for the rollout estimate it predicts — a
+~400x cheaper screen for deciding where to spend evaluation budget.
 
-| task | LOAO MAE | baseline (predict the mean) | improvement |
-|---|---|---|---|
-| 0 | 8.5 pts | 14.0 pts | 40% |
-| 2 | 18.3 pts | 18.7 pts | **2%** |
+**What it is not.** It ranks; it does not calibrate. Leave-one-axis-out
+extrapolation to an unseen perturbation type worked on one task (MAE 8.5 vs
+14.0 baseline) and not on another (18.3 vs 18.7 — no better than guessing the
+mean). Use it to order axes and allocate rollouts, not to report a predicted
+success rate.
 
-On task 0 it extrapolates usefully; on task 2 it is no better than guessing the
-mean. So the defensible claim is narrower than it first appeared: the probe is
-a **monotone screen** — cells with larger action deviation are reliably worse,
-on both tasks — but it is not a calibrated predictor of how much worse, and it
-cannot be trusted to put a number on a perturbation type it has not seen.
-
-Use it to rank axes and decide where to spend rollouts. Do not use it to report
-a predicted success rate.
-
-A probe costing ~0.5s predicts a rollout estimate costing ~3.5 min — a ~400×
-cheaper screen for which perturbations deserve rollouts.
-
-*Caveats*: the 24 cells are nested (4 magnitudes × 6 axes) so not independent;
-`noise` is the worst-predicted axis (MAE 16.4); absolute calibration does not
-transfer across tasks (fit on task 0 → task 1 MAE 24.6 vs 26.9 baseline). It
-ranks within a task; it does not report an absolute number.
-
-*Origin*: F4 looked paradoxical until the observation that embedding distance
-is isotropic while the action head is not. Some directions carry task-critical
-information and others carry almost none, so displacement magnitude in
-embedding space is the wrong quantity; displacement in action space weights
-each direction by how much it actually changes behaviour. Gain (Δaction /
-Δrepresentation) makes it explicit: camera 2.25, noise 0.67 — noise moves the
-embedding furthest but along directions the action head absorbs.
+*Origin*: the representation-space version of this probe fails (F4). Embedding
+distance is isotropic while the action head is not, so displacement magnitude in
+embedding space is the wrong quantity; action space weights each direction by
+how much it actually changes behaviour.
 
 ### F6. Camera failure is a frame error (right plan, wrong frame) — **FALSIFIED**
 
