@@ -605,3 +605,78 @@ def battery_summary(per_task: dict, probe_r: dict, out: Path, floor_tasks: tuple
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def discrimination(nominal: tuple, perturbed: list, sample_sizes: list, out: Path) -> Path:
+    """Can the benchmark tell two policies apart, and at what cost?
+
+    Left: paired success rates nominally and under each perturbation, with the
+    significance of the model difference. Right: rollouts per policy needed to
+    detect that difference at 80% power -- the same comparison expressed as
+    evaluation cost, which is what a practitioner actually spends.
+
+    `nominal` is (label, smolvla_rate, act_rate, p); `perturbed` is a list of
+    the same; `sample_sizes` is [(label, n_rollouts), ...].
+    """
+    rows = [nominal] + perturbed
+    labels = [r[0] for r in rows]
+    sm = [r[1] for r in rows]
+    ac = [r[2] for r in rows]
+    ps = [r[3] for r in rows]
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.6, 5.2),
+                                   gridspec_kw={"width_ratios": [1.45, 1]})
+    fig.patch.set_facecolor(SURFACE)
+
+    _style(ax1)
+    y = np.arange(len(rows))[::-1]
+    for i, (yy, s, a, p) in enumerate(zip(y, sm, ac, ps)):
+        sig = p < 0.05
+        ax1.plot([a, s], [yy, yy], color=INK if sig else MUTED,
+                 lw=2.6 if sig else 1.6, zorder=3, solid_capstyle="round")
+        ax1.plot([s], [yy], marker="o", ms=10, mfc=BLUE, mec=SURFACE, mew=1.5, zorder=5)
+        ax1.plot([a], [yy], marker="o", ms=10, mfc=RED, mec=SURFACE, mew=1.5, zorder=5)
+        txt = f"p={p:.5f}" if p >= 0.00001 else "p<0.00001"
+        ax1.annotate(txt, (max(s, a) + 0.03, yy), va="center", fontsize=9,
+                     color=INK if sig else MUTED,
+                     fontweight="700" if sig else "400")
+    ax1.set_yticks(y); ax1.set_yticklabels(labels, fontsize=10)
+    ax1.set_xlim(-0.04, 1.16)
+    ax1.set_xticks([0, .25, .5, .75, 1.0]); ax1.set_xticklabels(["0%", "25%", "50%", "75%", "100%"])
+    ax1.set_xlabel("task success rate", fontsize=9, color=INK_2)
+    ax1.set_title("Can the evaluation tell the two policies apart?",
+                  fontsize=11.5, color=INK, fontweight="700", loc="left", pad=8)
+    from matplotlib.lines import Line2D
+    ax1.legend(handles=[
+        Line2D([], [], marker="o", ls="", mfc=BLUE, mec=SURFACE, ms=9, label="SmolVLA (450M, VLM)"),
+        Line2D([], [], marker="o", ls="", mfc=RED, mec=SURFACE, ms=9, label="ACT (52M, no VLM)"),
+    ], frameon=False, fontsize=9, loc="upper left", bbox_to_anchor=(0.0, -0.10), ncol=2)
+
+    _style(ax2)
+    ax2.grid(False, axis="y"); ax2.grid(True, axis="x", color=GRID, linewidth=0.8)
+    names = [s[0] for s in sample_sizes]
+    vals = [s[1] for s in sample_sizes]
+    yy = np.arange(len(names))[::-1]
+    cols = [RED if v > 100 else BLUE for v in vals]
+    ax2.barh(yy, vals, height=0.6, color=cols, zorder=3)
+    for v, p in zip(vals, yy):
+        ax2.annotate(f"{v:,.0f}", (v, p), xytext=(5, 0), textcoords="offset points",
+                     va="center", fontsize=9.5, color=INK, fontweight="700")
+    ax2.set_yticks(yy); ax2.set_yticklabels(names, fontsize=10)
+    ax2.set_xscale("log")
+    ax2.set_xlim(5, max(vals) * 2.4)
+    ax2.set_xlabel("rollouts per policy for 80% power (log scale)", fontsize=9, color=INK_2)
+    ax2.set_title("...and what it costs to find out", fontsize=11.5, color=INK,
+                  fontweight="700", loc="left", pad=8)
+
+    fig.suptitle("The benchmark score is the weakest and most expensive way to compare these policies",
+                 fontsize=13, color=INK, fontweight="700", x=0.012, ha="left", y=1.0)
+    fig.text(0.012, 0.935,
+             "LIBERO-spatial tasks 0-2, 20 rollouts per cell, identical pipeline. "
+             "Perturbing brightness separates the models with 36x fewer rollouts than the benchmark score.",
+             fontsize=9, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out

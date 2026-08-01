@@ -12,9 +12,48 @@ Built on [LeRobot](https://github.com/huggingface/lerobot) and [LIBERO](https://
 
 ## Headline result
 
-**12 tasks · 4 suites · 1,680 rollouts.** Every task measured with identical seeds and settings, each compared against its own control.
+**The LIBERO score cannot tell a 450M internet-pretrained VLA apart from a 52M policy with no language input. A brightness change separates them at p < 0.00001 — using 36× fewer rollouts.**
 
-![Battery](docs/figures/battery.png)
+![Discrimination](docs/figures/discrimination.png)
+
+SmolVLA (450M, VLM backbone, language-conditioned) vs ACT (52M, ResNet, no language, LIBERO demos only). LIBERO-spatial tasks 0–2, 20 rollouts per cell, identical pipeline and seeds.
+
+| comparison | SmolVLA | ACT | Fisher p |
+|---|---|---|---|
+| **nominal — the benchmark score** | 70% | 60% | **0.339 (n.s.)** |
+| under `brightness` | 57% | 5% | **<0.00001** |
+| under `texture` | 42% | 5% | **<0.00001** |
+| under `noise` | 32% | 0% | **<0.00001** |
+| under `lighting` | 65% | 38% | **0.0059** |
+| under `blur` | 20% | 5% | **0.0246** |
+| under `camera` | 7% | 3% | 0.679 |
+
+### It is also the *cheaper* test
+
+Rollouts per policy for 80% power at α = 0.05:
+
+| comparison | rollouts/policy |
+|---|---|
+| nominal benchmark score | **356** |
+| under `lighting` | 53 |
+| under `texture` | 18 |
+| under `brightness` | **10** |
+
+**The benchmark score is simultaneously the least informative and the most expensive way to compare these two policies.**
+
+### Two things worth noticing
+
+**What the VLM backbone buys is not task success — it's photometric invariance.** ACT matches SmolVLA on the benchmark. It loses by 52 points to a 40% exposure change. The standard evaluation is blind to that difference by construction.
+
+**The most-damaging axis is not the most-discriminating one.** `camera` destroys both policies (7% vs 3%, p = 0.68), so the perturbation the field studies most is useless for *comparing* models. Damage and discrimination are different properties, and they peak on different axes.
+
+**Practical consequence:** a paper asking whether pretraining helped should report success under photometric perturbation, not nominal success. Sharper instrument, an order of magnitude less compute.
+
+*Caveats: two policies, one suite, 3 tasks, 20 rollouts/cell. The models differ in size, pretraining and language conditioning at once — this shows the benchmark misses a real difference, not which architectural choice caused it.*
+
+---
+
+## Supporting results
 
 ### 1. A single forward pass predicts robustness — on every task tested
 

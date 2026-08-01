@@ -339,6 +339,66 @@ it reorders models. A real interaction, if one exists, is smaller than this
 design can detect — resolving it would need roughly 50+ seeds per cell.
 
 
+### F11. The benchmark score cannot distinguish these two policies; perturbation can — **CONFIRMED**
+
+SmolVLA (450M, VLM backbone pretrained on internet images, language-conditioned)
+and ACT (52M, ResNet, no language, LIBERO demonstrations only) are about as
+architecturally different as two policies on this benchmark get. LIBERO-spatial
+tasks 0-2, 20 rollouts per cell, identical pipeline, identical seeds.
+
+**On the benchmark score they are statistically indistinguishable:**
+
+| | SmolVLA | ACT | Fisher p |
+|---|---|---|---|
+| nominal success (pooled, n=60 each) | 70% | 60% | **0.339** |
+
+**Under perturbation they separate decisively:**
+
+| perturbation | SmolVLA | ACT | gap | Fisher p |
+|---|---|---|---|---|
+| `brightness` | 57% | 5% | −52 | **<0.00001** |
+| `texture` | 42% | 5% | −37 | **<0.00001** |
+| `noise` | 32% | 0% | −32 | **<0.00001** |
+| `lighting` | 65% | 38% | −27 | **0.0059** |
+| `blur` | 20% | 5% | −15 | **0.0246** |
+| `camera` | 7% | 3% | −3 | 0.679 |
+
+**And perturbation is the cheaper test.** Rollouts per policy for 80% power at
+alpha=0.05:
+
+| comparison | rollouts/policy |
+|---|---|
+| nominal benchmark score | **356** |
+| under `lighting` | 53 |
+| under `texture` | 18 |
+| under `brightness` | **10** |
+
+Separating these policies on the benchmark score takes **~36x more rollouts**
+than separating them with a brightness change.
+
+**Reading.** The nominal score is both the least informative and the most
+expensive comparison available here. What the VLM backbone buys is not task
+success — ACT matches it — but photometric invariance, and the standard
+evaluation is blind to that by construction.
+
+Note which axes do *not* discriminate: `camera` destroys both policies (7% vs
+3%), so the field's most-studied perturbation is uninformative for *comparing*
+models even though it is the most damaging one. Discrimination and damage are
+different properties, and the axes that maximise one are not the axes that
+maximise the other.
+
+**Practical consequence.** A paper asking whether pretraining helped should
+report success under photometric perturbation, not (or not only) nominal
+success. It is a sharper instrument and costs an order of magnitude less
+compute.
+
+*Caveats.* Two policies, one suite, 3 tasks, 20 rollouts per cell. The models
+differ in size, pretraining and language conditioning simultaneously, so this
+shows *that* the benchmark misses a real difference, not *which* architectural
+choice produced it. The power figures assume independent binomial trials and
+are indicative rather than exact.
+
+
 ---
 
 ## Methodological
