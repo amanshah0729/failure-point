@@ -399,6 +399,50 @@ choice produced it. The power figures assume independent binomial trials and
 are indicative rather than exact.
 
 
+### F12. Damage and discrimination are different properties — **the sharpest specific result here**
+
+Robustness benchmarks choose perturbations that are *hard*. If the purpose is
+comparing policies, the property that matters is not how much a perturbation
+hurts but how much it **separates** them. These are not the same thing.
+
+Per axis, over SmolVLA and ACT on LIBERO-spatial tasks 0-2:
+
+| axis | damage (mean drop, both policies) | discrimination (effect size) | p |
+|---|---|---|---|
+| **`camera`** | **−60 (rank 1 of 6)** | **0.16 (rank 6 of 6)** | 0.679 |
+| `blur` | −52 | 0.48 | 0.025 |
+| `noise` | −49 | 1.20 | <0.00001 |
+| `texture` | −42 | 0.95 | <0.00001 |
+| **`brightness`** | −34 | **1.25 (rank 1 of 6)** | <0.00001 |
+| `lighting` | −13 (rank 6) | 0.54 | 0.006 |
+
+**The most damaging axis is the single worst axis for telling the policies
+apart.** `camera` destroys both policies (7% vs 3%), so it carries almost no
+comparative information — while `brightness`, only fifth in damage, separates
+them best.
+
+Across the six axes, damage and discrimination are uncorrelated:
+Pearson r = +0.23 (p = 0.66), Spearman rho = +0.60 (p = 0.21).
+
+**Why this matters.** `camera` is the perturbation the field studies most, and
+it is the *least* informative for model comparison. A benchmark assembled by
+picking the perturbations that hurt most is close to the worst way to assemble
+one for ranking policies. The two goals — *stress-testing a policy* and
+*comparing two policies* — call for different perturbation sets, and that
+distinction does not appear to be made explicitly in the robustness benchmarks
+surveyed here.
+
+**Caveats, and they are real.** Six axes and two policies: the correlation
+estimate is badly underpowered and should not be read as establishing
+independence. The direct observation is stronger than the correlation — camera
+ranks 1st in damage and 6th in discrimination, which does not depend on
+estimating a correlation from six points. A floor effect is also part of the
+story: camera drives both policies near zero, and any axis that saturates both
+will discriminate poorly almost by construction. That is a mechanism for the
+result, not an artifact of it, but it does mean the finding may reduce to
+"avoid axes that saturate", which is a weaker and more obvious claim.
+
+
 ---
 
 ## Methodological

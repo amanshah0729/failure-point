@@ -45,7 +45,18 @@ Rollouts per policy for 80% power at α = 0.05:
 
 **What the VLM backbone buys is not task success — it's photometric invariance.** ACT matches SmolVLA on the benchmark. It loses by 52 points to a 40% exposure change. The standard evaluation is blind to that difference by construction.
 
-**The most-damaging axis is not the most-discriminating one.** `camera` destroys both policies (7% vs 3%, p = 0.68), so the perturbation the field studies most is useless for *comparing* models. Damage and discrimination are different properties, and they peak on different axes.
+**The most-damaging axis is the *worst* one for comparing models.**
+
+![Damage vs discrimination](docs/figures/damage_vs_discrimination.png)
+
+| axis | damage | discrimination | |
+|---|---|---|---|
+| **`camera`** | **−60 (rank 1/6)** | **0.16 (rank 6/6)** | p = 0.679 |
+| `brightness` | −34 (rank 5/6) | **1.25 (rank 1/6)** | p < 0.00001 |
+
+`camera` — the perturbation the field studies most — destroys both policies and therefore carries almost no comparative information. Across six axes, damage and discrimination are uncorrelated (r = +0.23, p = 0.66).
+
+**Stress-testing a policy and comparing two policies are different goals that call for different perturbation sets.** A benchmark assembled from the perturbations that hurt most is close to the worst way to assemble one for ranking. See [F12](docs/FINDINGS.md) — including the honest caveat that this may partly reduce to "avoid axes that saturate both policies".
 
 **Practical consequence:** a paper asking whether pretraining helped should report success under photometric perturbation, not nominal success. Sharper instrument, an order of magnitude less compute.
 

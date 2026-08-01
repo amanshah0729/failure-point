@@ -680,3 +680,49 @@ def discrimination(nominal: tuple, perturbed: list, sample_sizes: list, out: Pat
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def damage_vs_discrimination(rows: list, out: Path) -> Path:
+    """Damage (x) against discriminative power (y), one point per axis.
+
+    Benchmark designers pick perturbations that are *hard*. If the goal is
+    comparing policies, the relevant property is instead how much the
+    perturbation *separates* them -- and this plots the two against each other
+    so the reader can see whether picking on one gets you the other.
+
+    `rows` = [(axis, damage_pts, discrimination_effect_size, p), ...]
+    """
+    xs = np.array([-r[1] for r in rows])   # damage as a positive magnitude
+    ys = np.array([r[2] for r in rows])
+
+    fig, ax = plt.subplots(figsize=(8.6, 5.6))
+    fig.patch.set_facecolor(SURFACE)
+    _style(ax)
+
+    for (name, dmg, disc, p) in rows:
+        sig = p < 0.05
+        ax.plot([-dmg], [disc], marker="o", ms=12,
+                mfc=BLUE if sig else RED, mec=SURFACE, mew=1.8, zorder=5)
+        ax.annotate(name, (-dmg, disc), xytext=(12, -3), textcoords="offset points",
+                    fontsize=10.5, color=INK if sig else RED,
+                    fontweight="700" if not sig else "400")
+
+    ax.axhline(0.2, color=MUTED, lw=1.2, ls=(0, (4, 3)), zorder=2)
+    ax.annotate("negligible separation", (xs.min(), 0.23), fontsize=8.5,
+                color=MUTED, style="italic")
+
+    ax.set_xlabel("damage — mean success drop across both policies (pts)",
+                  fontsize=9.5, color=INK_2)
+    ax.set_ylabel("discrimination — effect size between the two policies",
+                  fontsize=9.5, color=INK_2)
+    ax.set_title("The most damaging perturbation is the worst one for comparing policies",
+                 fontsize=12.5, color=INK, fontweight="700", loc="left", pad=10)
+    fig.text(0.012, 0.905,
+             "Blue = separates the two policies (p < 0.05). Red = does not. "
+             "camera ranks 1st of 6 in damage and 6th of 6 in discrimination.",
+             fontsize=9.5, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out
