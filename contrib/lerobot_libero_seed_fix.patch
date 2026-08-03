@@ -1,0 +1,37 @@
+Fix: make LiberoEnv.reset(seed=...) reproducible
+
+`LiberoEnv.reset(seed=...)` forwards the seed to the underlying simulator, but
+which of the ~50 pre-generated initial states is loaded comes from
+`init_state_id` -- a counter that advances on every reset and is never derived
+from the seed. Two consequences:
+
+  1. `reset(seed=42)` returns a different scene depending on how many resets
+     the process performed earlier, so an individual trial cannot be reproduced
+     in isolation.
+  2. An evaluation that is resumed, reordered, or split across processes
+     samples a different set of initial states than a single-pass run, while
+     appearing to use the same seeds.
+
+Neither raises an error; results are simply noisier and unrepeatable.
+
+The fix derives `init_state_id` from the seed when one is supplied, and leaves
+the existing round-robin behaviour untouched when it is not -- so current
+callers that rely on cycling through init states are unaffected.
+
+--- a/src/lerobot/envs/libero.py
++++ b/src/lerobot/envs/libero.py
+@@ def reset(self, seed=None, **kwargs):
+     def reset(self, seed=None, **kwargs):
+         self._ensure_env()
+         super().reset(seed=seed)
+         self._env.seed(seed)
++        # A supplied seed must determine which initial state is used, otherwise
++        # reset(seed=s) depends on how many resets happened earlier in the
++        # process and individual trials cannot be reproduced. Without a seed,
++        # keep the existing round-robin so current callers are unaffected.
++        if seed is not None:
++            self.init_state_id = seed
+         raw_obs = self._env.reset()
+         if self.init_states and self._init_states is not None:
+             raw_obs = self._env.set_init_state(self._init_states[self.init_state_id % len(self._init_states)])
+             self.init_state_id += self._reset_stride  # Change init_state_id when reset
