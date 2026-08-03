@@ -143,3 +143,83 @@ def format_comparison(a: ModelResult, b: ModelResult, magnitude: float = 1.0) ->
         except (ValueError, KeyError) as e:
             lines.append(f"action probe on {m.name}: unavailable ({e})")
     return "\n".join(lines)
+
+
+# --- N-model comparison ----------------------------------------------------
+
+
+def pairwise_discrimination(models: dict, magnitude: float = 1.0) -> dict:
+    """For every pair of models, how well does each axis separate them?
+
+    With two models a single comparison can only say "these differ". With
+    three, the *pattern* of which pairs differ on which axes is informative:
+    if two policies that share a property (e.g. no pretrained visual backbone)
+    resemble each other and both differ from a third that has it, that isolates
+    the property far better than any single pairwise test.
+
+    `models` maps name -> ModelResult. Returns per-pair, per-axis effect sizes
+    and Fisher p-values, plus the nominal comparison for reference.
+    """
+    from itertools import combinations
+
+    from scipy.stats import fisher_exact
+    from statsmodels.stats.proportion import proportion_effectsize
+
+    names = sorted(models)
+    out: dict = {"models": names, "pairs": {}}
+
+    for a, b in combinations(names, 2):
+        ma, mb = models[a], models[b]
+        entry: dict = {}
+
+        # nominal: the benchmark score comparison
+        ca, cb = ma.profile.control, mb.profile.control
+        entry["nominal"] = {
+            a: ca.rate, b: cb.rate,
+            "effect_size": abs(proportion_effectsize(ca.rate, cb.rate)),
+            "p": float(fisher_exact([[ca.successes, ca.n - ca.successes],
+                                     [cb.successes, cb.n - cb.successes]])[1]),
+        }
+
+        da, db = ma.damage(magnitude), mb.damage(magnitude)
+        ra = {c.axis: c for c in ma.profile.cells if abs(c.magnitude - magnitude) < 1e-9}
+        rb = {c.axis: c for c in mb.profile.cells if abs(c.magnitude - magnitude) < 1e-9}
+        for ax in sorted(set(ra) & set(rb)):
+            ca_, cb_ = ra[ax], rb[ax]
+            entry[ax] = {
+                a: ca_.rate, b: cb_.rate,
+                "effect_size": abs(proportion_effectsize(ca_.rate, cb_.rate)),
+                "p": float(fisher_exact([[ca_.successes, ca_.n - ca_.successes],
+                                         [cb_.successes, cb_.n - cb_.successes]])[1]),
+                "damage_gap_pts": round(da[ax] - db[ax], 1),
+            }
+        out["pairs"][f"{a}|{b}"] = entry
+    return out
+
+
+def profile_similarity(models: dict, magnitude: float = 1.0) -> dict:
+    """Correlation between models' per-axis damage profiles.
+
+    Answers "do these two policies break in the same way", separately from
+    "does one score higher". Two policies can have very different success rates
+    while degrading along the same axes, or vice versa.
+    """
+    from itertools import combinations
+
+    from scipy.stats import pearsonr, spearmanr
+
+    names = sorted(models)
+    dmg = {n: models[n].damage(magnitude) for n in names}
+    shared = sorted(set.intersection(*[set(d) for d in dmg.values()]))
+    out: dict = {"axes": shared, "pairs": {}}
+    for a, b in combinations(names, 2):
+        x = [dmg[a][k] for k in shared]
+        y = [dmg[b][k] for k in shared]
+        pr, pp = pearsonr(x, y)
+        sr, sp = spearmanr(x, y)
+        out["pairs"][f"{a}|{b}"] = {
+            "pearson_r": float(pr), "pearson_p": float(pp),
+            "spearman_rho": float(sr), "spearman_p": float(sp),
+            "mean_abs_gap_pts": float(np.mean([abs(dmg[a][k] - dmg[b][k]) for k in shared])),
+        }
+    return out
