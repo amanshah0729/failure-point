@@ -128,3 +128,52 @@ def test_probe_action_filters_by_magnitude(tmp_path):
     a = _write(tmp_path, "a", AXES4)
     a.probe["camera@0.50"] = {"key": "camera@0.50", "d_rep": 0.1, "d_act": 9.9, "gain": 99}
     assert a.probe_action(1.0)["camera"] != 9.9
+
+
+# --- N-model comparison ----------------------------------------------------
+
+
+def test_pairwise_discrimination_covers_all_pairs_and_nominal(tmp_path):
+    a = _write(tmp_path, "a", AXES4, control_rate=0.9)
+    b = _write(tmp_path, "b", AXES4, control_rate=0.9)
+    c = _write(tmp_path, "c", {k: v * 0.2 for k, v in AXES4.items()}, control_rate=0.9)
+    from faultline.analysis.compare import pairwise_discrimination
+
+    r = pairwise_discrimination({"a": a, "b": b, "c": c})
+    assert set(r["pairs"]) == {"a|b", "a|c", "b|c"}
+    for entry in r["pairs"].values():
+        assert "nominal" in entry            # benchmark comparison always present
+        assert {"effect_size", "p"} <= set(entry["nominal"])
+        assert "camera" in entry
+
+
+def test_pairwise_discrimination_separates_dissimilar_models(tmp_path):
+    """A model that barely degrades must be separable from one that collapses."""
+    from faultline.analysis.compare import pairwise_discrimination
+
+    fragile = _write(tmp_path, "fragile", {"camera": -80.0, "blur": -80.0,
+                                           "texture": -80.0, "lighting": -80.0},
+                     control_rate=0.9, n=40)
+    robust = _write(tmp_path, "robust", {"camera": -5.0, "blur": -5.0,
+                                         "texture": -5.0, "lighting": -5.0},
+                    control_rate=0.9, n=40)
+    r = pairwise_discrimination({"fragile": fragile, "robust": robust})
+    entry = r["pairs"]["fragile|robust"]
+    assert entry["nominal"]["p"] > 0.05          # same nominal score
+    assert entry["camera"]["p"] < 0.01           # separated under perturbation
+    assert entry["camera"]["effect_size"] > entry["nominal"]["effect_size"]
+
+
+def test_profile_similarity_detects_same_and_different_shapes(tmp_path):
+    """Two models breaking along the same axes should correlate; opposites should not."""
+    from faultline.analysis.compare import profile_similarity
+
+    a = _write(tmp_path, "a", {"camera": -60.0, "blur": -40.0, "texture": -20.0, "lighting": 0.0})
+    same = _write(tmp_path, "same", {"camera": -55.0, "blur": -35.0, "texture": -15.0, "lighting": -2.0})
+    flip = _write(tmp_path, "flip", {"camera": 0.0, "blur": -20.0, "texture": -40.0, "lighting": -60.0})
+
+    r = profile_similarity({"a": a, "same": same, "flip": flip})
+    assert r["pairs"]["a|same"]["pearson_r"] > 0.9
+    assert r["pairs"]["a|flip"]["pearson_r"] < 0
+    # similarity of shape is reported separately from magnitude of the gap
+    assert r["pairs"]["a|same"]["mean_abs_gap_pts"] < r["pairs"]["a|flip"]["mean_abs_gap_pts"]
