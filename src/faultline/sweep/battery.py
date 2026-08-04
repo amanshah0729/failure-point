@@ -148,6 +148,9 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", type=int, default=20)
     ap.add_argument("--checkpoint", default="HuggingFaceVLA/smolvla_libero")
     ap.add_argument("--grid", default="", help="suite:task,... (default: 3 tasks x 4 suites)")
+    ap.add_argument("--n-action-steps", type=int, default=20,
+                    help="actions executed per replan; use each checkpoint's own "
+                         "well-performing setting when comparing models")
     args = ap.parse_args()
 
     grid = DEFAULT_GRID
@@ -157,6 +160,7 @@ if __name__ == "__main__":
             for part in args.grid.split(",") if part
         )
     cfg = BatteryConfig(
-        out_dir=Path(args.out), grid=grid, seeds=args.seeds, checkpoint=args.checkpoint
+        out_dir=Path(args.out), grid=grid, seeds=args.seeds, checkpoint=args.checkpoint,
+        n_action_steps=args.n_action_steps,
     )
     print(json.dumps(run_battery(cfg, budget_seconds=args.budget)))
