@@ -246,7 +246,29 @@ unlabelled), or the input conditioning GR00T expects differs from what the
 LIBERO env pipeline supplies (e.g. an embodiment tag) in a way that does not
 error but degrades the policy.
 
-**No cross-model result is reported.** A second policy scoring 0/6 cannot
+**A second checkpoint was tried and fails identically.** `aractingi/libero-groot-50k`
+(independent training run) gives 0/6 control with the same under-actuation
+signature, |a| = 0.061 against |a| = 0.055 for the first. Its end-effector
+travels further (1.71m vs 0.47m) but it still completes nothing.
+
+Two independently-trained checkpoints failing the same way points at the
+pipeline rather than the checkpoint, so the preprocessor was inspected directly
+after construction. It is correct: `embodiment_tag='new_embodiment'`,
+`normalize_min_max=True`, action stats present with min/max ±0.938,
+`action_horizon=16` matching the observed chunk length. The postprocessor was
+verified earlier. Weight loading was verified earlier.
+
+What tips the balance back to the checkpoints: both carry *training* config
+fields (`max_steps: 10000`, `save_steps: 1000`), and the repo named "50k" has
+`max_steps: 10000` — these are mid-training artifacts uploaded to the Hub, not
+released models. NVIDIA's GR00T N1.5 being a real, working model says nothing
+about whether a given community fine-tune of it converged.
+
+**GR00T is dropped.** Not a hardware limitation — it loads and rolls out at
+10.4 steps/s on this machine. The blocker is that no working LIBERO fine-tune
+of it was found.
+
+**No cross-model result is reported from GR00T.** A second policy scoring 0/6 cannot
 support a claim about generalisation; the comparison would measure the bug, not
 the model. F8 therefore stays OPEN. What exists now is the infrastructure —
 `TrialRunner` is policy-agnostic, sweeps take `--checkpoint`, and
