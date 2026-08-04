@@ -64,6 +64,36 @@ Rollouts per policy for 80% power at α = 0.05:
 
 ---
 
+## What is and isn't new here
+
+Stated plainly, because a reader should not have to reverse-engineer it.
+
+| | status |
+|---|---|
+| Camera perturbation is the most damaging axis | **replication** — [VLATest](https://arxiv.org/abs/2409.12894), LIBERO-Plus |
+| A cheap action-space proxy predicts rollout outcomes | **prior art** — [FIPER](https://arxiv.org/abs/2510.09459) uses action-chunk entropy; [CI-MSE](https://arxiv.org/abs/2606.29898) reaches Spearman −0.87 |
+| Success rate hides distinctions richer evaluation exposes | **prior art** — [RoboEval](https://arxiv.org/html/2507.00435) |
+| Perturbations interact non-additively | **prior art** — LIBERO-Plus, Table 7 |
+| Benchmarks need implementation-detail audits | **prior art** — [arXiv 2606.04233](https://arxiv.org/html/2606.04233v1) |
+| **Damage and discrimination peak on different axes** | not found in the above — see [F12](docs/FINDINGS.md), with its caveats |
+| **Five silent-corruption bugs in the LIBERO/LeRobot stack** | found here; one fixed upstream ↓ |
+
+Six candidate contributions were checked against the literature and five were
+already covered. That check happened late — after two days of validating the
+probe — and the [findings log](docs/FINDINGS.md) records that as a process
+failure rather than hiding it.
+
+**What this repo is: a carefully built and validated measurement harness, a set
+of honest negative results, and a real upstream bug fix.** Not a new method.
+
+## Upstream contribution
+
+[**huggingface/lerobot#4315**](https://github.com/huggingface/lerobot/pull/4315) — `LiberoEnv.reset(seed=...)` was not reproducible: the seed was forwarded to the simulator, but which initial state loaded came from a counter that ignored it. `reset(seed=42)` returned a different scene depending on how many resets happened earlier, so any resumed or reordered LIBERO evaluation silently sampled different scenes.
+
+Reproduction: two `reset(seed=42)` calls with one unrelated reset between them differ by **3.77** mean pixel value; **0.00** with the fix. Ships with three regression tests, one of which fails on `main`.
+
+Two further bugs found here (GR00T's flash-attention "fallback" that did not fall back; its processor factory discarding caller overrides) were independently fixed upstream between LeRobot 0.4.4 and `main`.
+
 ## Supporting results
 
 ### 1. A single forward pass predicts robustness — on every task tested
@@ -94,14 +124,6 @@ The probe costs **~0.5 s**. The rollout estimate it predicts costs **~3.5 min**.
 **The single worst axis is `camera`, `blur`, or `noise` on all 12 tasks. No photometric axis is ever worst on any task.** Lighting averages −1 — a 60% intensity change, 25° direction change and colour cast cost this policy nothing.
 
 Earlier I scoped this claim down after `libero_goal` disturbed the exact worst-*three* set. With 12 tasks the robust statement is about which axis is **worst**, and it holds without exception.
-
-### 3. Robustness is not task performance
-
-ACT scores **higher** than SmolVLA on the unperturbed task (90% vs 77%) and collapses under almost everything — losing **90 points** to a brightness change that costs SmolVLA **13**.
-
-![Cross-model](docs/figures/cross_model.png)
-
-The two largest gaps are exactly the appearance axes (`brightness` 77, `texture` 53). ACT has no internet-pretrained visual backbone, which is what the [pre-registered prediction](docs/FINDINGS.md) said would happen. Caveat: the models differ in size, pretraining **and** language conditioning at once, so those are not separated here.
 
 ### What this does *not* do: predict individual failures
 
