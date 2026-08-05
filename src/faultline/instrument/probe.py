@@ -66,7 +66,9 @@ class ActionProbe:
         self.r = runner
 
     def _batch(self, perturbations: list[tuple[Any, PerturbationSpec]], seed: int) -> dict:
-        from lerobot.envs.utils import add_envs_task, preprocess_observation
+        from lerobot.envs.utils import preprocess_observation
+
+        from faultline.sweep.runner import attach_task
 
         np.random.seed(seed); random.seed(seed); torch.manual_seed(seed)
         sub = self.r.vec_env.envs[0]
@@ -84,7 +86,7 @@ class ActionProbe:
                 obs = self.r._batch_like(fresh)
 
         o = preprocess_observation(obs)
-        o = add_envs_task(self.r.vec_env, o)
+        o = attach_task(self.r.vec_env, o)
         o = self.r.env_pre(o)
         for p, spec in perturbations:
             o = self.r._apply_sensor(p, spec, o)

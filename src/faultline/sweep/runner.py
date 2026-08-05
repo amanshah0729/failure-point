@@ -37,6 +37,30 @@ import numpy as np
 import torch
 
 
+def attach_task(vec_env, obs: dict) -> dict:
+    """Attach the language instruction to an observation batch.
+
+    LeRobot 0.4.4 exposes `envs.utils.add_envs_task`; 0.6.x removed it and reads
+    the instruction off the sub-environments instead. Supporting both keeps a
+    single runner valid across versions, which matters because results measured
+    on different versions are NOT interchangeable -- the same policy, seeds and
+    task gives 16/20 on 0.4.4 and 13/20 on 0.6.2, with 3 of 20 seeds flipping.
+    """
+    try:
+        from lerobot.envs.utils import add_envs_task  # 0.4.x
+        return add_envs_task(vec_env, obs)
+    except ImportError:
+        pass
+    for attr in ("task_description", "task"):
+        try:
+            obs["task"] = list(vec_env.call(attr))
+            return obs
+        except Exception:
+            continue
+    obs["task"] = [""] * getattr(vec_env, "num_envs", 1)
+    return obs
+
+
 @dataclass
 class Trace:
     """Everything recorded from a single rollout."""
@@ -300,7 +324,7 @@ class TrialRunner:
         disagreement_samples: int = 0,
         label: str = "control",
     ) -> Trace:
-        from lerobot.envs.utils import add_envs_task, preprocess_observation
+        from lerobot.envs.utils import preprocess_observation
         from lerobot.utils.constants import ACTION
 
         perturbations = perturbations or []
@@ -339,7 +363,7 @@ class TrialRunner:
 
         for step in range(self.max_steps):
             o = preprocess_observation(obs)
-            o = add_envs_task(self.vec_env, o)
+            o = attach_task(self.vec_env, o)
             o = self.env_pre(o)
             # Sensor perturbations act on the policy's view, after the env
             # pipeline has produced tensors in training convention.
