@@ -43,6 +43,10 @@ class BatteryConfig:
     n_action_steps: int = 20
     max_steps: int = 400
     magnitudes: tuple[float, ...] = (1.0,)
+    # Multi-billion-parameter policies need explicit reduced-precision
+    # construction and, for GR00T, strict weight loading.
+    dtype: object | None = None
+    load_kwargs: dict | None = None
 
     def task_dir(self, suite: str, task: int) -> Path:
         return self.out_dir / f"{suite}_t{task}"
@@ -69,6 +73,7 @@ def run_probe_for_task(cfg: BatteryConfig, suite: str, task: int) -> dict:
     runner = TrialRunner(
         checkpoint=cfg.checkpoint, suite=suite, task_id=task,
         n_action_steps=cfg.n_action_steps, max_steps=10,
+        dtype=cfg.dtype, load_kwargs=cfg.load_kwargs,
     )
     try:
         results = ActionProbe(runner).run(
@@ -111,7 +116,7 @@ def run_battery(cfg: BatteryConfig, budget_seconds: float = 480.0, verbose: bool
             out_dir=d, magnitudes=cfg.magnitudes,
             seeds=tuple(range(cfg.seeds)), suite=suite, task_id=task,
             checkpoint=cfg.checkpoint, n_action_steps=cfg.n_action_steps,
-            max_steps=cfg.max_steps,
+            max_steps=cfg.max_steps, dtype=cfg.dtype, load_kwargs=cfg.load_kwargs,
         )
         left = budget_seconds - (time.time() - t_start)
         res = run_sweep(sweep_cfg, budget_seconds=max(30.0, left), verbose=False)
@@ -148,6 +153,11 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", type=int, default=20)
     ap.add_argument("--checkpoint", default="HuggingFaceVLA/smolvla_libero")
     ap.add_argument("--grid", default="", help="suite:task,... (default: 3 tasks x 4 suites)")
+    ap.add_argument("--dtype", default="", choices=["", "bfloat16", "float16", "float32"],
+                    help="build the policy at this precision (required for "
+                         "multi-billion-parameter checkpoints)")
+    ap.add_argument("--strict-load", action="store_true",
+                    help="GR00T checkpoints require strict weight loading")
     ap.add_argument("--n-action-steps", type=int, default=20,
                     help="actions executed per replan; use each checkpoint's own "
                          "well-performing setting when comparing models")
@@ -159,8 +169,14 @@ if __name__ == "__main__":
             (part.split(":")[0], int(part.split(":")[1]))
             for part in args.grid.split(",") if part
         )
+    dtype = None
+    if args.dtype:
+        import torch
+
+        dtype = getattr(torch, args.dtype)
     cfg = BatteryConfig(
         out_dir=Path(args.out), grid=grid, seeds=args.seeds, checkpoint=args.checkpoint,
-        n_action_steps=args.n_action_steps,
+        n_action_steps=args.n_action_steps, dtype=dtype,
+        load_kwargs={"strict": True} if args.strict_load else None,
     )
     print(json.dumps(run_battery(cfg, budget_seconds=args.budget)))

@@ -16,6 +16,7 @@ import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -50,6 +51,11 @@ class SweepConfig:
     suite: str = "libero_spatial"
     task_id: int = 0
     checkpoint: str = "HuggingFaceVLA/smolvla_libero"
+    # Large policies must be *built* in reduced precision, not cast afterwards
+    # (see TrialRunner). Left None for the small policies, where float32 is
+    # both affordable and the safer default.
+    dtype: "Any | None" = None
+    load_kwargs: dict | None = None
 
     def trials(self) -> list[tuple[str, float, int]]:
         """Control first: the envelope it defines is needed to read everything else."""
@@ -99,6 +105,7 @@ def run_sweep(cfg: SweepConfig, budget_seconds: float = 540.0, verbose: bool = T
     runner = TrialRunner(
         checkpoint=cfg.checkpoint, suite=cfg.suite, task_id=cfg.task_id,
         n_action_steps=cfg.n_action_steps, max_steps=cfg.max_steps,
+        dtype=cfg.dtype, load_kwargs=cfg.load_kwargs,
     )
     t_start = time.time()
     ran = 0

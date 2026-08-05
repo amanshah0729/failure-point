@@ -29,12 +29,29 @@ a confound to control and an axis worth sweeping in its own right.
 from __future__ import annotations
 
 import random
+import re
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
+
+
+def _hub_id_from_cache_path(path: str) -> str | None:
+    """Recover "org/model" from a HuggingFace cache directory path.
+
+    Checkpoints trained elsewhere can carry an absolute path to their base
+    model. The hub's cache layout encodes the repo id in the directory name
+    ("models--nvidia--GR00T-N1.7-3B"), so the id is recoverable rather than
+    something the caller has to know.
+    """
+    m = re.search(r"models--([^/]+)", path)
+    if not m:
+        return None
+    parts = m.group(1).split("--")
+    return "/".join(parts) if len(parts) >= 2 else None
 
 
 def attach_task(vec_env, obs: dict) -> dict:
@@ -181,11 +198,29 @@ class TrialRunner:
         # module is *built* in the target precision and never materialises at
         # float32. Only applied when asked, since float32 is right for the
         # small policies and safest by default.
+        # NVIDIA's published GR00T checkpoints carry the absolute path of the
+        # base model *on the training machine* ("/cache/huggingface/models--...")
+        # in `base_model_path`. Loading passes that straight to transformers,
+        # which rejects it as a malformed repo id. Rewrite it to the hub id of
+        # the backbone the path names, so the checkpoint is loadable anywhere.
+        kw = dict(load_kwargs or {})
+        base_path = str(getattr(cfg, "base_model_path", "") or "")
+        if base_path.startswith("/") and not Path(base_path).exists():
+            repo = _hub_id_from_cache_path(base_path)
+            if repo is None:
+                raise ValueError(
+                    f"{checkpoint} points base_model_path at {base_path}, which "
+                    "does not exist here and is not a recognisable hub cache "
+                    "path. Pass load_kwargs={'config': cfg} with it corrected."
+                )
+            cfg.base_model_path = repo
+            kw.setdefault("config", cfg)
+
         prev_dtype = torch.get_default_dtype()
         try:
             if dtype is not None:
                 torch.set_default_dtype(dtype)
-            self.policy = policy_cls.from_pretrained(checkpoint, **(load_kwargs or {}))
+            self.policy = policy_cls.from_pretrained(checkpoint, **kw)
         finally:
             torch.set_default_dtype(prev_dtype)
         if dtype is not None:
@@ -234,6 +269,26 @@ class TrialRunner:
         except Exception:
             return None
 
+    @staticmethod
+    def _pipeline_steps(checkpoint: str, config_filename: str) -> dict[str, bool]:
+        """Saved pipeline steps: registry name -> does it carry saved state."""
+        import json
+
+        local = Path(checkpoint) / config_filename
+        if not local.exists():
+            from huggingface_hub import hf_hub_download
+
+            local = Path(hf_hub_download(checkpoint, config_filename))
+        cfg = json.loads(local.read_text())
+        return {s["registry_name"]: bool(s.get("state_file")) for s in cfg["steps"]}
+
+    @staticmethod
+    def _find_step(steps: dict[str, bool], role: str) -> str | None:
+        matches = [k for k in steps if role in k]
+        if len(matches) > 1:
+            raise ValueError(f"ambiguous step for role {role!r}: {matches}")
+        return matches[0] if matches else None
+
     def _make_groot_processors(self, checkpoint: str, dev_override: dict):
         """Rebuild GR00T's processor pipelines without losing the device override.
 
@@ -249,23 +304,34 @@ class TrialRunner:
         from lerobot.utils.constants import ACTION
 
         action_dim = self.policy.config.output_features[ACTION].shape[0]
-        # Do NOT pass stats=None. The factory does (it forwards an absent
-        # dataset_stats kwarg), but an explicit None overwrites the
-        # normalization statistics that the step would otherwise restore from
-        # the checkpoint's saved state -- leaving actions un-unnormalized and
-        # roughly 17x too small, which shows up as a policy that moves but
-        # never completes anything rather than as an error.
-        stats = self._libero_dataset_stats()
-        pre_over = {
-            "groot_pack_inputs_v3": {"stats": stats, "normalize_min_max": True},
-            **dev_override,
-        }
-        post_over = {
-            "groot_action_unpack_unnormalize_v1": {
-                "stats": stats, "normalize_min_max": True, "env_action_dim": action_dim,
-            },
-            **dev_override,
-        }
+        pre_steps = self._pipeline_steps(checkpoint, "policy_preprocessor.json")
+        post_steps = self._pipeline_steps(checkpoint, "policy_postprocessor.json")
+
+        # Step names are version-specific -- N1.5 called these
+        # `groot_pack_inputs_v3` / `groot_action_unpack_unnormalize_v1`, N1.7
+        # calls them `groot_n1_7_pack_inputs_v1` /
+        # `groot_action_unpack_unnormalize_v2` -- and an override naming a step
+        # that does not exist is a hard KeyError, so they are matched by role.
+        pack = self._find_step(pre_steps, "pack_inputs")
+        unpack = self._find_step(post_steps, "unpack_unnormalize")
+
+        # Only supply normalization statistics for a step that has none saved.
+        # Do NOT pass stats=None: the factory does (it forwards an absent
+        # dataset_stats kwarg), but an explicit None overwrites the statistics
+        # the step would otherwise restore from the checkpoint -- leaving
+        # actions un-unnormalized and several times too small, which shows up as
+        # a policy that moves but never completes anything rather than as an
+        # error. Equally, overriding a step that *does* carry saved state
+        # replaces the checkpoint's own statistics with our guess at them.
+        pre_over: dict[str, Any] = dict(dev_override)
+        post_over: dict[str, Any] = dict(dev_override)
+        if pack and not pre_steps[pack]:
+            pre_over[pack] = {"stats": self._libero_dataset_stats(),
+                              "normalize_min_max": True}
+        if unpack and not post_steps[unpack]:
+            post_over[unpack] = {"stats": self._libero_dataset_stats(),
+                                 "normalize_min_max": True,
+                                 "env_action_dim": action_dim}
         pre = PolicyProcessorPipeline.from_pretrained(
             pretrained_model_name_or_path=checkpoint,
             config_filename="policy_preprocessor.json",
