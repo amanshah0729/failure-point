@@ -523,6 +523,40 @@ weights (7.6GB), so budget ~13GB of disk, not 7.6GB.
 pages, not the 4KB most examples assume. Computing free memory with 4096 gives
 a figure 4x too small and makes a healthy machine look exhausted.
 
+### M7. Robustness *shape* survives a LeRobot version bump; the *numbers* do not — **CONFIRMED**
+The same checkpoint (SmolVLA), the same task (`libero_spatial` t0), the same
+seeds, the same pinned `init_state_id`, run under LeRobot 0.4.4 and under
+0.6.2 (`main`):
+
+| axis | 0.4.4 | main (0.6.2) |
+|---|---|---|
+| control | 16/20 | 13/20 |
+| camera | 2/20 | 4/20 |
+| blur | 7/20 | 6/20 |
+| noise | 6/20 | 6/20 |
+| texture | 7/20 | 9/20 |
+| brightness | 14/20 | 15/20 |
+| lighting | 13/20 | 14/20 |
+
+Per-seed agreement on the nominal cell is 85% — 3 of 20 seeds flip outcome
+despite an identical starting scene, so the two pipelines are **not**
+bit-identical and results from the two versions cannot be pooled. The control
+difference alone (16/20 vs 13/20) is not significant (Fisher p=0.480), which is
+exactly the problem: a 15-point swing in a headline benchmark number is
+invisible to the usual test at n=20.
+
+But the *profile* replicates almost exactly — per-axis damage correlates
+r=+0.97 (p=0.002), rho=+0.96, with `camera` the worst axis and `brightness`
+the mildest under both versions. Mean per-axis disagreement is 19 points
+(max 25), inflated because damage is measured relative to each version's own
+shifted control.
+
+This is the practical argument for the whole approach in this repo. A single
+scalar benchmark score is not stable enough across a minor dependency bump to
+be compared between papers; the ordering of what breaks a policy is. **Report
+the profile, pin the version, and never compare a score to one computed under
+a different LeRobot.**
+
 ---
 
 ## Prior-art check (run late — a process failure worth recording)

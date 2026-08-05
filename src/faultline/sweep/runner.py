@@ -132,20 +132,47 @@ class TrialRunner:
         self.n_action_steps = n_action_steps
         self.checkpoint = checkpoint
 
-        self.env_cfg = LiberoEnvCfg(
+        # Resolve the policy class from the checkpoint's own config rather than
+        # hardcoding one, so the harness works with any LeRobot policy that
+        # exposes select_action (smolvla, pi0, pi05, act, diffusion, ...).
+        # Resolved before the env is built because the checkpoint also decides
+        # what the env must name its cameras (see below).
+        cfg = PreTrainedConfig.from_pretrained(checkpoint)
+        self.policy_type = cfg.type
+        policy_cls = get_policy_class(cfg.type)
+
+        env_kwargs: dict[str, Any] = dict(
             task=suite, task_ids=[task_id],
             observation_height=resolution, observation_width=resolution,
             episode_length=max_steps,
         )
+        # Checkpoints disagree on what to call the wrist camera: SmolVLA/ACT/
+        # diffusion want `observation.images.image2`, GR00T wants
+        # `observation.images.wrist_image`. Feeding a policy an observation dict
+        # whose keys it does not recognise is not an error anywhere in the
+        # pipeline -- the key is simply dropped and the policy runs blind on one
+        # camera -- so the mapping is derived from the checkpoint's declared
+        # inputs rather than guessed.
+        expected = set(getattr(cfg, "input_features", {}) or {})
+        if "observation.images.wrist_image" in expected:
+            env_kwargs["camera_name_mapping"] = {
+                "agentview_image": "image",
+                "robot0_eye_in_hand_image": "wrist_image",
+            }
+        try:
+            self.env_cfg = LiberoEnvCfg(**env_kwargs)
+        except TypeError:  # older LeRobot has no camera_name_mapping field
+            env_kwargs.pop("camera_name_mapping", None)
+            self.env_cfg = LiberoEnvCfg(**env_kwargs)
+        missing = expected - set(self.env_cfg.features_map.values())
+        if missing and any(k.startswith("observation.images.") for k in missing):
+            raise ValueError(
+                f"{checkpoint} expects camera keys the LIBERO env does not "
+                f"produce: {sorted(missing)}. Env supplies "
+                f"{sorted(self.env_cfg.features_map.values())}."
+            )
         envs = make_env(self.env_cfg, n_envs=1)
         self.vec_env = envs[list(envs)[0]][task_id]
-
-        # Resolve the policy class from the checkpoint's own config rather than
-        # hardcoding one, so the harness works with any LeRobot policy that
-        # exposes select_action (smolvla, pi0, pi05, act, diffusion, ...).
-        cfg = PreTrainedConfig.from_pretrained(checkpoint)
-        self.policy_type = cfg.type
-        policy_cls = get_policy_class(cfg.type)
 
         # `from_pretrained` constructs the module at the default dtype and then
         # loads weights into it, so a 2.7B-parameter checkpoint peaks near 11GB
