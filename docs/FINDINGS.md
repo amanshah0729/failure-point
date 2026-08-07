@@ -465,6 +465,74 @@ result, not an artifact of it, but it does mean the finding may reduce to
 "avoid axes that saturate", which is a weaker and more obvious claim.
 
 
+### F13. A 3B foundation model is robust where a 450M VLA is not — and the axes that prove it do it no damage — **CONFIRMED**
+
+Three policies, `libero_spatial` task 0, LeRobot `main`, the same 20 seeds and
+the same pinned initial states, magnitude 1.0:
+
+| axis | GR00T-N1.7 (3B) | SmolVLA (450M) | ACT (52M) |
+|---|---|---|---|
+| control | **20/20** | 13/20 | 18/20 |
+| camera | 15/20 | 4/20 | 3/20 |
+| blur | **20/20** | 6/20 | 0/20 |
+| noise | **20/20** | 6/20 | 0/20 |
+| texture | **20/20** | 9/20 | 0/20 |
+| brightness | **20/20** | 15/20 | 1/20 |
+| lighting | **20/20** | 14/20 | 17/20 |
+
+Per model, which axes significantly hurt it (one-sided Fisher vs its own
+control, Holm-corrected across all cells):
+
+- **GR00T: none.** Camera is the only axis that moves it at all (−25 points,
+  raw p≈0.05) and it does not survive correction at n=20.
+- **SmolVLA: camera only.**
+- **ACT: blur, noise, texture, brightness, camera** — five of six.
+
+Total damage summed over axes: GR00T −25 points, SmolVLA −120, ACT −425. The
+robustness ordering tracks scale and pretraining, which is the expected
+direction; the value here is that it is *measured* on one version through one
+pipeline rather than assumed.
+
+**The part that is not obvious.** Blur and noise separate GR00T from SmolVLA
+with Cohen h = 1.98 while doing *zero* damage to GR00T (20/20 either way):
+
+| axis | Cohen h (GR00T vs SmolVLA) | damage to GR00T |
+|---|---|---|
+| blur | 1.98 | 0 |
+| noise | 1.98 | 0 |
+| texture | 1.67 | 0 |
+| *nominal benchmark* | *1.27* | *0* |
+| camera | 1.17 | −25 |
+| lighting | 1.16 | 0 |
+| brightness | 1.05 | 0 |
+
+Three axes discriminate these two policies **better than the benchmark score
+does**, and all three are harmless to the stronger model. This is F12's claim
+(damage and discrimination are different properties) in its cleanest form, and
+it is not the floor effect that weakened F12: nothing here is saturating at
+zero. The measurement that best tells two policies apart is one that breaks
+neither.
+
+Unlike F11, the benchmark *does* separate this pair (20/20 vs 13/20,
+p=0.008) — F11's "the score cannot distinguish them" was specific to two
+policies with similar nominal scores. The general claim survives in the weaker
+and more useful form: perturbation axes carry more discriminative signal per
+rollout than the nominal score, whether or not the score separates them at all.
+
+**They do not break the same way.** Pairwise correlation of per-axis damage
+profiles: GR00T|SmolVLA r=+0.54 (p=0.272), SmolVLA|ACT r=+0.50 (p=0.317),
+GR00T|ACT r=+0.04 (p=0.945). Camera is worst for GR00T and SmolVLA but only
+fourth for ACT, whose photometric collapse is total. With six axes these
+correlations are underpowered and none is significant; the honest reading is
+that there is no evidence of a shared fragility profile, not evidence of none.
+
+**Limitations, which are real.** GR00T sits at a 20/20 ceiling, so this design
+cannot measure it: no drop smaller than about 20 points is detectable at n=20,
+and improvements are unmeasurable by construction. The correct next step is
+higher magnitudes and harder suites for GR00T specifically, not more seeds at
+magnitude 1.0. One task, one suite. And per M7, none of these numbers are
+comparable to the 0.4.4 results elsewhere in this document.
+
 ---
 
 ## Methodological
