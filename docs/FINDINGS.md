@@ -484,7 +484,9 @@ Per model, which axes significantly hurt it (one-sided Fisher vs its own
 control, Holm-corrected across all cells):
 
 - **GR00T: none.** Camera is the only axis that moves it at all (−25 points,
-  raw p≈0.05) and it does not survive correction at n=20.
+  raw p≈0.05) and it does not survive correction at n=20. **Do not read this as
+  camera robustness** — see F14, which shows GR00T barely uses the camera this
+  axis perturbs.
 - **SmolVLA: camera only.**
 - **ACT: blur, noise, texture, brightness, camera** — five of six.
 
@@ -532,6 +534,68 @@ and improvements are unmeasurable by construction. The correct next step is
 higher magnitudes and harder suites for GR00T specifically, not more seeds at
 magnitude 1.0. One task, one suite. And per M7, none of these numbers are
 comparable to the 0.4.4 results elsewhere in this document.
+
+### F14. A perturbation sweep cannot tell "robust to an input" from "not using that input" — **CONFIRMED, and it corrects F13**
+
+GR00T does not degrade under camera perturbation at any magnitude reachable
+here. The extended ladder (`camera_x3`, same seeds, 20 rollouts per cell) runs
+out to 60° and 30cm:
+
+| camera_x3 | 15°/1.9cm | 30°/7.5cm | 45°/16.9cm | 60°/30cm |
+|---|---|---|---|---|
+| **GR00T** | 15/20 | 13/20 | 16/20 | **19/20** |
+| SmolVLA | 2/20 | 2/20 | 1/20 | 4/20 |
+| diffusion | 4/20 | 2/20 | 0/20 | 0/20 |
+| ACT | 5/20 | 1/20 | 1/20 | 0/20 |
+
+The GR00T row is not a degradation curve. It is non-monotonic and ends *higher*
+than it starts — noise around a policy that is not responding to the
+manipulation at all. Every other policy falls to near zero by 45°.
+
+The tempting reading is that a 3B pretrained model is robust to viewpoint. The
+ablation says otherwise. Replacing a camera stream entirely with flat grey:
+
+| | control | 3rd-person blanked | wrist blanked |
+|---|---|---|---|
+| **GR00T N1.7** | 20/20 | **18/20** (p=0.24, n.s.) | 2/20 (p=1.7e-09) |
+| **SmolVLA** | 13/20 | 0/20 (p=6.4e-06) | 1/20 (p=6.8e-05) |
+
+One-sided Fisher exact against each model's own control, 20 rollouts per cell.
+
+**GR00T solves the task 18 times out of 20 with the third-person camera deleted.**
+It was never robust to that viewpoint; it barely uses it. Perturbing
+`agentview` was measuring a channel the policy largely ignores, which is why no
+magnitude produced a curve.
+
+The SmolVLA row is the control condition and does two jobs. First, it shows the
+ablation actually reaches the policy: SmolVLA uses a different camera-key
+convention (`image`/`image2` rather than `image`/`wrist_image`), and a dropout
+that silently matched no keys would have looked exactly like perfect
+robustness. 0/20 rules that out. Second, it bounds what the experiment can
+conclude — see the caveat below.
+
+The general claim is the point: **perturbing an input can only lower bound its
+importance.** A flat response means either genuine invariance or non-use, and
+the sweep cannot separate them — the two are observationally identical. Only
+removing the input distinguishes them. Any robustness evaluation built purely
+on perturbation inherits this blind spot and will report a policy as robust to
+a channel it is simply blind to.
+
+Practical consequence for this repo: a flat row is a prompt to ablate, not a
+result. F13's camera column for GR00T is retained above as measured, but it
+does not support a robustness claim, and the README no longer makes one.
+
+*Caveat*: blanking to mid-grey is itself out of distribution, so a failure
+confounds "needs this input" with "cannot handle a grey frame". **The asymmetry
+is what carries the argument**, and it is available only for GR00T: same grey
+frame on either camera, 18/20 versus 2/20, so OOD-brittleness cannot explain
+the gap. SmolVLA fails on both, so for SmolVLA the two explanations remain
+entangled and no claim is made about which camera it relies on. The experiment
+is informative exactly when it is asymmetric.
+
+*Also*: this is one task (`libero_spatial` t0). GR00T's wrist-camera reliance
+may be a property of the architecture or of this task; distinguishing those
+needs the same ablation across a suite.
 
 ---
 

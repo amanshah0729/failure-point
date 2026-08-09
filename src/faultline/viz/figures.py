@@ -726,3 +726,166 @@ def damage_vs_discrimination(rows: list, out: Path) -> Path:
     fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+def four_model_matrix(models: list[tuple[str, str, dict]], out: Path,
+                      n: int = 20) -> Path:
+    """One panel per policy: success out of n on control and each axis.
+
+    Small multiples rather than four categorical hues on one axis. With four
+    models and seven axes, hue would have to carry model identity, which costs
+    the encoding that actually matters here -- whether a cell is distinguishable
+    from that model's own control. Panel titles carry identity for free, and
+    colour is left to mark significance.
+
+    Bars are drawn on a shared x-limit so panels are comparable by length, and
+    each panel's own control is drawn as a reference line rather than a bar:
+    every other number in the panel is only meaningful relative to it.
+
+    `models` is [(name, subtitle, {axis: successes}), ...] with "control" as a
+    key. Significance is Holm-corrected one-sided Fisher against that control.
+    """
+    from scipy.stats import fisher_exact
+
+    order = ["camera", "blur", "noise", "texture", "brightness", "lighting"]
+    fig, axs = plt.subplots(1, len(models), figsize=(3.05 * len(models), 4.4),
+                            sharey=True)
+    fig.patch.set_facecolor(SURFACE)
+
+    for ax, (name, subtitle, dmg) in zip(np.atleast_1d(axs), models):
+        _style(ax)
+        ax.grid(False, axis="y")
+        ax.grid(True, axis="x", color=GRID, linewidth=0.8)
+        ctrl = dmg["control"]
+        rows = [a for a in order if a in dmg]
+
+        # Holm across this model's own axes: the question is per-model, so
+        # correcting across all four would over-penalise.
+        raw = []
+        for a in rows:
+            _, p = fisher_exact([[dmg[a], n - dmg[a]], [ctrl, n - ctrl]],
+                                alternative="less")
+            raw.append(p)
+        sig = _holm(raw)
+
+        y = np.arange(len(rows))[::-1]
+        for yi, a, s in zip(y, rows, sig):
+            ax.barh(yi, dmg[a], 0.62, color=RED if s else BLUE, zorder=3)
+            # Surface-coloured bbox: a bar ending just short of the control line
+            # would otherwise print its label straight through it.
+            ax.annotate(f"{dmg[a]}{'*' if s else ''}", (dmg[a], yi),
+                        xytext=(5, 0), textcoords="offset points",
+                        va="center", fontsize=9,
+                        color=RED if s else INK_2,
+                        fontweight="700" if s else "400", zorder=6,
+                        bbox=dict(boxstyle="square,pad=0.12", fc=SURFACE, ec="none"))
+
+        ax.axvline(ctrl, color=INK_2, lw=1.4, ls=(0, (4, 3)), zorder=4)
+        ax.set_yticks(y); ax.set_yticklabels(rows, fontsize=9.5)
+        ax.tick_params(axis="y", length=0)
+        ax.set_xlim(0, n * 1.16)
+        ax.set_xticks([0, n // 2, n])
+        ax.set_title(f"{name}\n{subtitle}   control {ctrl}/{n}",
+                     fontsize=10, color=INK, fontweight="700", loc="left", pad=8)
+
+    np.atleast_1d(axs)[0].set_xlabel(f"successes / {n}", fontsize=9, color=INK_2)
+    fig.suptitle("Identical at nominal, four-way split under perturbation",
+                 fontsize=13, color=INK, fontweight="700", x=0.012, ha="left")
+    fig.text(0.012, 0.905,
+             "Dashed line = that model's own control. Red* = significantly below it "
+             "(one-sided Fisher, Holm-corrected within panel). "
+             "GR00T and diffusion both score 20/20 unperturbed; nothing else about them matches.",
+             fontsize=8.8, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.87))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
+def _holm(pvals: list[float], alpha: float = 0.05) -> list[bool]:
+    """Holm-Bonferroni, returned in the input order."""
+    idx = sorted(range(len(pvals)), key=lambda i: pvals[i])
+    out = [False] * len(pvals)
+    m = len(pvals)
+    for rank, i in enumerate(idx):
+        if pvals[i] <= alpha / (m - rank):
+            out[i] = True
+        else:
+            break  # Holm stops at the first non-rejection
+    return out
+
+
+def camera_ablation(models: list[tuple[str, dict]], out: Path, n: int = 20) -> Path:
+    """Control vs each camera blanked, per policy.
+
+    Paired bars in one panel rather than small multiples: the argument is the
+    *asymmetry within* each model -- same out-of-distribution grey frame on
+    either camera, opposite outcome -- so the two ablation bars must sit
+    adjacent to be read against each other.
+
+    `models` is [(name, {"control": k, "drop_main": k, "drop_wrist": k}), ...].
+    """
+    from scipy.stats import fisher_exact
+
+    conds = ["control", "drop_main", "drop_wrist"]
+    labels = ["control", "3rd-person\nblanked", "wrist\nblanked"]
+    x = np.arange(len(models))
+    w = 0.26
+
+    fig, ax = plt.subplots(figsize=(8.2, 4.6))
+    fig.patch.set_facecolor(SURFACE)
+    _style(ax)
+    ax.grid(False, axis="x")
+
+    for j, cond in enumerate(conds):
+        vals = [m[1][cond] for m in models]
+        # Control is the reference, drawn in ink; ablations take the
+        # significant/not colouring every other figure here uses.
+        colors = []
+        for name, d in models:
+            if cond == "control":
+                colors.append(INK_2)
+                continue
+            _, p = fisher_exact([[d[cond], n - d[cond]],
+                                 [d["control"], n - d["control"]]], alternative="less")
+            colors.append(RED if p < 0.05 else BLUE)
+        bars = ax.bar(x + (j - 1) * w, vals, w * 0.9, color=colors, zorder=3)
+        # A zero bar has no height and would read as a missing condition rather
+        # than a measured 0/20, which is the strongest cell in the figure.
+        for b, v, col in zip(bars, vals, colors):
+            if v == 0:
+                ax.plot([b.get_x(), b.get_x() + b.get_width()], [0.08, 0.08],
+                        color=col, lw=3.2, solid_capstyle="butt", zorder=4)
+        for b, v, name_d in zip(bars, vals, models):
+            note = ""
+            if cond != "control":
+                _, p = fisher_exact([[v, n - v],
+                                     [name_d[1]["control"], n - name_d[1]["control"]]],
+                                    alternative="less")
+                note = f"\np={p:.2g}"
+            ax.annotate(f"{v}/{n}{note}", (b.get_x() + b.get_width() / 2, v),
+                        xytext=(0, 4), textcoords="offset points",
+                        ha="center", fontsize=8.6, color=INK_2)
+
+    for j, lab in enumerate(labels):
+        for i in x:
+            ax.annotate(lab, (i + (j - 1) * w, -1.4), ha="center", va="top",
+                        fontsize=8.2, color=MUTED, annotation_clip=False)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels([m[0] for m in models], fontsize=11.5, color=INK)
+    ax.tick_params(axis="x", length=0, pad=34)
+    ax.set_ylim(0, n * 1.22)
+    ax.set_ylabel(f"successes / {n}", fontsize=9.5, color=INK_2)
+    fig.suptitle("A flat perturbation curve can mean the policy ignores that input",
+                 fontsize=13, color=INK, fontweight="700", x=0.012, ha="left", y=1.0)
+    fig.text(0.012, 0.925,
+             "GR00T tolerates a 60° camera shift because it barely uses the third-person "
+             "camera — blanking it entirely costs nothing. Blanking the wrist camera ends the task.",
+             fontsize=9.2, color=INK_2, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.89))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE, bbox_inches="tight")
+    plt.close(fig)
+    return out
