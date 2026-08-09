@@ -58,6 +58,16 @@ class GaussianNoise(BasePerturbation):
     axis = Axis.SENSOR
     MAX_SIGMA = 0.15
 
+    def __init__(self, max_sigma: float | None = None) -> None:
+        """`max_sigma` overrides what magnitude 1.0 means physically.
+
+        A policy at ceiling across the standard range is not measured by
+        it. Extending the range keeps magnitude normalized to [0, 1] and
+        keeps cells comparable in physical units across models.
+        """
+        if max_sigma is not None:
+            self.MAX_SIGMA = max_sigma
+
     def describe(self, spec: PerturbationSpec) -> str:
         return f"sigma={spec.magnitude * self.MAX_SIGMA:.3f}"
 
@@ -83,6 +93,16 @@ class Brightness(BasePerturbation):
 
     axis = Axis.SENSOR
     MAX_SHIFT = 0.4
+
+    def __init__(self, max_shift: float | None = None) -> None:
+        """`max_shift` overrides what magnitude 1.0 means physically.
+
+        A policy at ceiling across the standard range is not measured by
+        it. Extending the range keeps magnitude normalized to [0, 1] and
+        keeps cells comparable in physical units across models.
+        """
+        if max_shift is not None:
+            self.MAX_SHIFT = max_shift
 
     def describe(self, spec: PerturbationSpec) -> str:
         return f"exposure={spec.magnitude * self.MAX_SHIFT:+.2f}"
@@ -110,6 +130,16 @@ class MotionBlur(BasePerturbation):
 
     axis = Axis.SENSOR
     MAX_KERNEL = 9
+
+    def __init__(self, max_kernel: float | None = None) -> None:
+        """`max_kernel` overrides what magnitude 1.0 means physically.
+
+        A policy at ceiling across the standard range is not measured by
+        it. Extending the range keeps magnitude normalized to [0, 1] and
+        keeps cells comparable in physical units across models.
+        """
+        if max_kernel is not None:
+            self.MAX_KERNEL = max_kernel
 
     def describe(self, spec: PerturbationSpec) -> str:
         return f"blur={self._k(spec)}px"

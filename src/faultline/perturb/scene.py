@@ -48,8 +48,23 @@ class CameraPose(BasePerturbation):
     MAX_DEG = 20.0
     MAX_SHIFT_M = 0.10
 
-    def __init__(self, camera_name: str = "agentview") -> None:
+    def __init__(self, camera_name: str = "agentview",
+                 max_deg: float | None = None,
+                 max_shift_m: float | None = None) -> None:
+        """`max_deg`/`max_shift_m` override what magnitude 1.0 means physically.
+
+        Needed because a policy that scores at ceiling across the standard
+        range is not measured by it: every cell reads the same and no
+        threshold can be estimated. Extending the range rather than the
+        magnitude keeps magnitude normalized to [0, 1] and keeps results
+        comparable in physical units (degrees, centimetres), which is what
+        should be compared across models anyway.
+        """
         self.camera_name = camera_name
+        if max_deg is not None:
+            self.MAX_DEG = max_deg
+        if max_shift_m is not None:
+            self.MAX_SHIFT_M = max_shift_m
 
     def describe(self, spec: PerturbationSpec) -> str:
         deg = spec.magnitude * self.MAX_DEG

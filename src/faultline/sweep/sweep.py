@@ -35,6 +35,21 @@ AXES = {
     "noise": GaussianNoise(),
     "blur": MotionBlur(),
     "brightness": Brightness(),
+    # Extended-range variants, for policies that sit at ceiling across the
+    # standard range. A model scoring 20/20 on every cell is not measured by
+    # that sweep: no threshold can be estimated and any two such models are
+    # indistinguishable. These triple the physical severity that magnitude 1.0
+    # denotes, so a degradation curve exists to fit.
+    #
+    # They share the standard variants' Axis, so a given seed draws the same
+    # direction of camera shift or blur -- the same perturbation, further along.
+    # They are NOT a superset of the standard ladder: camera translation is
+    # quadratic in magnitude, so no extended magnitude reproduces both the angle
+    # and the translation of a standard cell. Compare within a ladder, in the
+    # physical units `describe()` reports, not across the two parameterizations.
+    "camera_x3": CameraPose("agentview", max_deg=60.0, max_shift_m=0.30),
+    "blur_x3": MotionBlur(max_kernel=27),
+    "noise_x3": GaussianNoise(max_sigma=0.45),
 }
 
 DEFAULT_MAGNITUDES = (0.25, 0.5, 0.75, 1.0)

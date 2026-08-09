@@ -12,7 +12,46 @@ Built on [LeRobot](https://github.com/huggingface/lerobot) and [LIBERO](https://
 
 ## Headline result
 
-**The LIBERO score cannot tell a 450M internet-pretrained VLA apart from a 52M policy with no language input. A brightness change separates them at p < 0.00001 — using 36× fewer rollouts.**
+**NVIDIA's GR00T N1.7 and a 2023 diffusion policy both score 20/20 on LIBERO-spatial. The benchmark cannot tell them apart at all. A hue shift separates them at p ≈ 10⁻¹¹.**
+
+| axis | GR00T N1.7 (3B) | diffusion (267M) | Fisher p |
+|---|---|---|---|
+| **nominal — the benchmark score** | 20/20 | 20/20 | **1.0** |
+| under `texture` | 20/20 | 0/20 | **1.5 × 10⁻¹¹** |
+| under `brightness` | 20/20 | 0/20 | **1.5 × 10⁻¹¹** |
+| under `noise` | 20/20 | 5/20 | 7.7 × 10⁻⁷ |
+| under `camera` | 15/20 | 1/20 | 1.0 × 10⁻⁵ |
+| under `lighting` | 20/20 | 8/20 | 4.5 × 10⁻⁵ |
+| under `blur` | 20/20 | 16/20 | 0.106 |
+
+Not "barely distinguishable" — an exact tie, then perfect score to zero under a
+perturbation neither model is trained against. LIBERO-spatial task 0, 20
+rollouts per cell, one LeRobot version, identical pipeline, identical seeds and
+initial states.
+
+That a 3B pretrained model degrades less than a 267M one is not surprising. The
+point is that **the metric the field reports cannot express it.** Both are
+fine-tuned specialists on this suite, so this is not generalist-vs-specialist;
+it is the same headline number hiding a difference that shows up at p ≈ 10⁻¹¹
+the moment anything is perturbed.
+
+### The direction is expected. The structure is not.
+
+A parameter-count story predicts one consistent ordering. Across four policies
+measured identically, you do not get one:
+
+- ACT (52M, no language) **beats** SmolVLA (450M, internet-pretrained) on `lighting`, 17/20 vs 14/20
+- diffusion beats SmolVLA on `blur`, 16/20 vs 6/20 — while losing to it on four other axes
+- `blur` separates GR00T from SmolVLA at Cohen h = 1.98 while doing **zero** damage to GR00T
+- pairwise damage-profile correlations are ≈ 0: these policies break in different places, not to different degrees
+
+The most informative axis is not the most damaging one. See
+[F13](docs/FINDINGS.md) for the full four-model table and the ceiling
+limitation that follows from GR00T scoring 20/20 on five of six axes.
+
+---
+
+### The same effect on a closer pair
 
 ![Discrimination](docs/figures/discrimination.png)
 

@@ -37,6 +37,7 @@ DEFAULT_GRID = (
 class BatteryConfig:
     out_dir: Path
     grid: tuple[tuple[str, int], ...] = DEFAULT_GRID
+    axes: tuple[str, ...] = tuple(AXES)
     seeds: int = 20
     probe_seeds: int = 6
     checkpoint: str = "HuggingFaceVLA/smolvla_libero"
@@ -61,7 +62,7 @@ def task_complete(cfg: BatteryConfig, suite: str, task: int) -> bool:
     manifest = d / "trials.jsonl"
     if not manifest.exists() or not _probe_path(d).exists():
         return False
-    n_expected = cfg.seeds * (1 + len(AXES) * len(cfg.magnitudes))
+    n_expected = cfg.seeds * (1 + len(cfg.axes) * len(cfg.magnitudes))
     return sum(1 for _ in manifest.open()) >= n_expected
 
 
@@ -77,7 +78,7 @@ def run_probe_for_task(cfg: BatteryConfig, suite: str, task: int) -> dict:
     )
     try:
         results = ActionProbe(runner).run(
-            AXES, magnitudes=cfg.magnitudes,
+            {k: v for k, v in AXES.items() if k in cfg.axes}, magnitudes=cfg.magnitudes,
             seeds=tuple(range(cfg.probe_seeds)), verbose=False,
         )
     finally:
@@ -113,7 +114,7 @@ def run_battery(cfg: BatteryConfig, budget_seconds: float = 480.0, verbose: bool
             break
         d = cfg.task_dir(suite, task)
         sweep_cfg = SweepConfig(
-            out_dir=d, magnitudes=cfg.magnitudes,
+            out_dir=d, magnitudes=cfg.magnitudes, axes=cfg.axes,
             seeds=tuple(range(cfg.seeds)), suite=suite, task_id=task,
             checkpoint=cfg.checkpoint, n_action_steps=cfg.n_action_steps,
             max_steps=cfg.max_steps, dtype=cfg.dtype, load_kwargs=cfg.load_kwargs,
@@ -153,6 +154,10 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", type=int, default=20)
     ap.add_argument("--checkpoint", default="HuggingFaceVLA/smolvla_libero")
     ap.add_argument("--grid", default="", help="suite:task,... (default: 3 tasks x 4 suites)")
+    ap.add_argument("--axes", default="", help="comma-separated axis names (default: all)")
+    ap.add_argument("--mags", default="", help="comma-separated magnitudes (default: 1.0). "
+                                               "A ladder measures models that saturate at a "
+                                               "single magnitude, where a point estimate cannot")
     ap.add_argument("--dtype", default="", choices=["", "bfloat16", "float16", "float32"],
                     help="build the policy at this precision (required for "
                          "multi-billion-parameter checkpoints)")
@@ -174,8 +179,14 @@ if __name__ == "__main__":
         import torch
 
         dtype = getattr(torch, args.dtype)
+    axes = tuple(a for a in args.axes.split(",") if a) or tuple(AXES)
+    unknown = set(axes) - set(AXES)
+    if unknown:
+        raise SystemExit(f"unknown axes {sorted(unknown)}; known: {sorted(AXES)}")
+    mags = tuple(float(m) for m in args.mags.split(",") if m) or (1.0,)
     cfg = BatteryConfig(
-        out_dir=Path(args.out), grid=grid, seeds=args.seeds, checkpoint=args.checkpoint,
+        out_dir=Path(args.out), grid=grid, axes=axes, magnitudes=mags,
+        seeds=args.seeds, checkpoint=args.checkpoint,
         n_action_steps=args.n_action_steps, dtype=dtype,
         load_kwargs={"strict": True} if args.strict_load else None,
     )
