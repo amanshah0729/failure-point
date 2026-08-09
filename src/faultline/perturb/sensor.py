@@ -178,3 +178,60 @@ class MotionBlur(BasePerturbation):
             return _restore((c[tuple(hi)] - c[tuple(lo)]) / k, u8)
 
         return _apply_to_images(obs, fn)
+
+
+class CameraDropout(BasePerturbation):
+    """Blank one camera stream, leaving the others intact.
+
+    Distinguishes two explanations that a pose-perturbation sweep cannot tell
+    apart. A policy that is unmoved by shifting a camera is either genuinely
+    robust to that viewpoint, or is not using that camera much in the first
+    place. Removing the stream entirely separates them: a policy that barely
+    notices a camera going black was not relying on it.
+
+    `target` matches against the observation key, so "wrist" hits
+    `observation.images.wrist_image` and leaves `observation.images.image`
+    alone. Magnitude is the fraction of the image replaced by mid-grey
+    (magnitude 1.0 blanks it completely); grey rather than black because zero
+    is a legal pixel value that a normalization step maps to a large negative
+    activation, which is its own kind of perturbation.
+    """
+
+    axis = Axis.SENSOR
+
+    def __init__(self, *targets: str) -> None:
+        """Targets match the FINAL dotted segment of the key, exactly.
+
+        Substring matching is wrong here: "images.image" is a prefix of
+        "images.image2", so blanking the third-person camera would silently
+        blank the wrist camera too on any checkpoint using the image/image2
+        convention -- and a dropout that removes both cameras measures
+        something entirely different from what it claims to.
+
+        Several targets are accepted because checkpoints disagree on names:
+        the wrist camera is `wrist_image` for GR00T and `image2` for
+        SmolVLA/ACT/diffusion.
+        """
+        self.targets = {t.lower() for t in targets}
+
+    def describe(self, spec: PerturbationSpec) -> str:
+        return f"blank {'/'.join(sorted(self.targets))} {spec.magnitude:.0%}"
+
+    def modify_observation(self, obs: dict[str, Any], spec: PerturbationSpec) -> dict[str, Any]:
+        if spec.is_control:
+            return obs
+        hit = False
+        out = dict(obs)
+        for k, v in obs.items():
+            if not _is_image(k, v) or k.lower().rsplit(".", 1)[-1] not in self.targets:
+                continue
+            hit = True
+            f, u8 = _as_float(v)
+            out[k] = _restore(f * (1.0 - spec.magnitude) + 0.5 * spec.magnitude, u8)
+        if not hit:
+            raise KeyError(
+                f"no image key matched targets {sorted(self.targets)}; "
+                f"available: {sorted(k for k, v in obs.items() if _is_image(k, v))}. "
+                "A silently-unmatched dropout would look like perfect robustness."
+            )
+        return out

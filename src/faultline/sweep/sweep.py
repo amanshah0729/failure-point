@@ -22,7 +22,7 @@ import numpy as np
 
 from faultline.perturb.base import Axis, PerturbationSpec
 from faultline.perturb.scene import CameraPose, Lighting, Texture
-from faultline.perturb.sensor import Brightness, GaussianNoise, MotionBlur
+from faultline.perturb.sensor import CameraDropout, Brightness, GaussianNoise, MotionBlur
 from faultline.sweep.runner import TrialRunner
 
 # Axis name -> perturbation instance. Camera is bound to LIBERO's third-person
@@ -50,6 +50,9 @@ AXES = {
     "camera_x3": CameraPose("agentview", max_deg=60.0, max_shift_m=0.30),
     "blur_x3": MotionBlur(max_kernel=27),
     "noise_x3": GaussianNoise(max_sigma=0.45),
+    # Camera ablation: is a policy robust to a viewpoint, or ignoring it?
+    "drop_main": CameraDropout("image"),
+    "drop_wrist": CameraDropout("wrist_image", "image2"),
 }
 
 DEFAULT_MAGNITUDES = (0.25, 0.5, 0.75, 1.0)
