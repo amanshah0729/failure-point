@@ -831,24 +831,20 @@ art:
   confounds information removal with out-of-distribution artifacts -- is
   established in interpretability (arXiv 2303.01538).
 
-**The aggravating detail: LIBERO-Plus was already cited in this README**, for
-the camera-fragility replication in F1. The paper containing both results was
-one click away in the repo's own bibliography for the entire time.
+LIBERO-Plus was already cited in this repo, for the camera-fragility
+replication in F1 -- the paper containing both results was in the bibliography
+the whole time.
 
-**Why it happened.** The check is treated as a step that runs after a result is
-interesting enough to write up. By then the result has already been framed as a
-discovery, and re-framing it feels like a loss. The correct order is to search
-before running the experiment, when the answer is still cheap to accept -- and
-when a hit would have *saved* the work rather than devalued it.
+**Why it happened.** The check runs after a result is interesting enough to
+write up. By then it has already been framed as a discovery, and re-framing
+feels like a loss. Searching *before* running the experiment is the correct
+order: a hit then saves the work rather than devaluing it.
 
-**What actually changed as a result.** Nothing about the measurements: the
-numbers stand and the ablations were run correctly. What changed is every
-sentence claiming novelty. The README now leads Result 2 with the prior art
-rather than burying it, and the contribution is stated as an independent
-replication on four policies neither paper covers (GR00T N1.7 postdates both),
-by deletion rather than token corruption, with a no-language null control.
-
-That is a smaller claim, and it is the true one.
+**What changed.** Nothing about the measurements -- the ablations were run
+correctly and the numbers stand. The novelty claims changed: the README leads
+Result 2 with the prior art, and states the contribution as an independent
+replication on four policies neither paper covers, by deletion rather than
+token corruption, with a no-language null control.
 
 **The one open tension**: FIPER uses embedding-space OOD as one of its two
 signals. Measured directly here (F4), embedding displacement carries no signal

@@ -20,7 +20,7 @@ Robots do not deploy into that. The concrete question underneath it — *does th
 
 **The answer is no, and the failure mode is worse than noise:** the benchmark does not merely rank policies imprecisely, it assigns identical scores to policies that behave completely differently the moment anything changes.
 
-**That answer is not original to this repo, and this README says so throughout.** [LIBERO-Plus](https://arxiv.org/abs/2510.13626) and [LIBERO-PRO](https://arxiv.org/abs/2510.03827) (both Oct 2025) established it across ten policies. What is here is an independent replication on four policies neither covers — including GR00T N1.7, which postdates both — reached by a different method, plus the harness that produced it and an upstream reproducibility fix. See [what is and isn't new](#what-is-and-isnt-new-here); the short version is that almost none of the findings are new and the honest contribution is engineering and replication.
+[LIBERO-Plus](https://arxiv.org/abs/2510.13626) and [LIBERO-PRO](https://arxiv.org/abs/2510.03827) established this across ten policies in late 2025. This repo replicates it on four they don't cover — GR00T N1.7, SmolVLA, ACT and a diffusion policy — under one pipeline, by a different method, and builds the harness that makes the comparison possible. [What is and isn't new](#what-is-and-isnt-new-here) is stated explicitly.
 
 ## Result 1 — the benchmark cannot distinguish policies that are not close
 
@@ -52,11 +52,11 @@ That a 3B pretrained model degrades less than a 267M one is unsurprising. The po
 
 Perturbation robustness is a distinct axis of policy quality that the benchmark score does not proxy for. See [F13](docs/FINDINGS.md).
 
-## Result 2 — replicated: these policies ignore inputs they are assumed to use
+## Result 2 — these policies ignore inputs they are assumed to use
 
-**Prior art, and I did not know it when I ran this.** [LIBERO-Plus](https://arxiv.org/abs/2510.13626) §3–4 already reports both results below — a blank-instruction test showing VLAs function as vision-action models, and a `3rd-black` ablation where masking the third-person camera retains 43–67% success. [LIBERO-PRO](https://arxiv.org/abs/2510.03827) independently finds trajectories unchanged under corrupted instructions. What follows is an **independent replication on four policies neither paper covers**, reached by a different route.
+*Replication. [LIBERO-Plus](https://arxiv.org/abs/2510.13626) §3–4 reports both results below on a different model set — a blank-instruction test, and a `3rd-black` ablation retaining 43–67% success; [LIBERO-PRO](https://arxiv.org/abs/2510.03827) finds trajectories unchanged under corrupted instructions. The four policies here are in neither paper, and GR00T N1.7 postdates both.*
 
-It began as a mistake. GR00T did not degrade under camera perturbation at *any* magnitude reachable: 15/20 → 13/20 → 16/20 → 19/20 out to **60° and 30cm**, while every other policy fell to near zero by 45°. I wrote that up as viewpoint robustness. The ablation showed it was nothing of the kind.
+This one started as a wrong answer. GR00T did not degrade under camera perturbation at *any* magnitude reachable: 15/20 → 13/20 → 16/20 → 19/20 out to **60° and 30cm**, while every other policy fell to near zero by 45°. I wrote that up as viewpoint robustness. The ablation showed it was nothing of the kind.
 
 ![Ablation](docs/figures/ablation.png)
 
@@ -110,11 +110,9 @@ Stated plainly, because a reader should not have to reverse-engineer it.
 | **Independent replication on four unstudied policies** | GR00T N1.7, SmolVLA, ACT and a diffusion policy; LIBERO-Plus/PRO cover OpenVLA, π0/π0.5, Nora, WorldVLA, UniVLA, RIPT-VLA |
 | **Five silent-corruption bugs in the LIBERO/LeRobot stack** | found here; one fixed upstream ↓ |
 
-**Almost nothing here is a new finding.** Nine candidate contributions were checked against the literature; eight were already covered. The two results this README leads with — that a policy ignores the language instruction, and that it survives having its third-person camera masked — were both **already published in LIBERO-Plus, a paper this README was already citing for something else.** I found them independently and wrote them up as discoveries before checking. That is the second time in this project the literature check came late, and it is recorded in the [findings log](docs/FINDINGS.md) rather than quietly fixed.
+Nine candidate contributions were checked against the literature; eight were already covered. The results this README leads with are replications — independently obtained, then matched to LIBERO-Plus after the fact. The findings log records when each check happened, because the timing is part of an honest account.
 
-What that leaves is genuine but narrower: **an independent replication on four policies nobody had run these tests against** (including GR00T N1.7, released after both papers), arrived at through a different method — deletion rather than token corruption, with a no-language null control — plus the harness, the statistics, and the upstream bug fix.
-
-**What this repo is: a validated measurement harness, an independent replication, a set of honest negative results, and a real upstream bug fix.** Not a new method, and not a new finding.
+**What this repo is: a validated measurement harness, an independent replication on four previously untested policies, a set of honest negative results, and a real upstream bug fix.** Not a new method.
 
 ## Upstream contribution
 
