@@ -597,6 +597,22 @@ is informative exactly when it is asymmetric.
 may be a property of the architecture or of this task; distinguishing those
 needs the same ablation across a suite.
 
+**PRIOR ART (checked after the fact, 2026-08-06).** LIBERO-Plus
+(arXiv 2510.13626) §3 already runs this experiment. Their `3rd-black`
+condition masks the third-person view while preserving the wrist camera and
+retains 43-67% success; their `all-black` condition collapses. They draw the
+same conclusion -- the wrist camera carries geometric cues the third-person
+view does not -- and they explicitly separate invariance from non-use. The
+underlying methodological point is older still: perturbation-based importance
+is known in interpretability to confound information removal with
+out-of-distribution artifacts (arXiv 2303.01538).
+
+**This finding is therefore a replication, not a discovery.** What it adds is
+the model set: LIBERO-Plus evaluates OpenVLA variants, pi0/pi0-fast, Nora,
+WorldVLA, UniVLA and RIPT-VLA. GR00T N1.7 postdates that paper and is not in
+it, nor are SmolVLA, ACT or a diffusion policy. The claim is downgraded to
+"independently replicated on four unstudied policies".
+
 ### F15. Single-task LIBERO evaluation cannot measure language grounding — **CONFIRMED**
 
 Applying F14's logic to language. GR00T and SmolVLA are both described as
@@ -647,8 +663,32 @@ has not been run.
 
 *Caveat*: one task, n=20, and the result is expected to weaken on a multi-task
 evaluation where the instruction is the only thing disambiguating targets. That
-is the point — the redundancy is a property of how the benchmark is run, not of
+is the point -- the redundancy is a property of how the benchmark is run, not of
 the model.
+
+**PRIOR ART (checked after the fact, 2026-08-06).** This is not new. LIBERO-Plus
+(arXiv 2510.13626) §4.1 runs a "blank instruction experiment" replacing language
+input with an empty value and reports that OpenVLA-OFT holds performance on the
+object suite without it, concluding the models act as vision-action rather than
+vision-language-action systems. LIBERO-PRO (arXiv 2510.03827) corrupts
+instructions with nonsense tokens and finds trajectories "nearly unchanged",
+concluding that "apparent instruction-following capability does not stem from
+genuine language grounding".
+
+**F15 is a replication.** Three things distinguish it, none of them the finding
+itself:
+
+1. **Model set.** LIBERO-Plus covers OpenVLA variants, pi0/pi0-fast, Nora,
+   WorldVLA, UniVLA, RIPT-VLA; LIBERO-PRO covers OpenVLA, pi0, pi0.5. GR00T N1.7
+   is in neither and postdates both. SmolVLA, ACT and the diffusion policy are
+   also absent.
+2. **Deletion rather than corruption.** Nonsense tokens confound "ignores
+   language" with "tolerates garbage text"; an empty instruction does not.
+3. **A no-language null control.** ACT has no language input, so its 17/20 vs
+   18/20 establishes the harness perturbs the instruction and nothing else.
+   Without that row an unchanged score is indistinguishable from a hook that
+   silently did nothing -- which is what `modify_instruction` had been doing in
+   this repo for weeks before it was wired into the runner.
 
 ---
 
@@ -771,6 +811,44 @@ repo does not overclaim and so the mistake is visible.
 **What survives as a contribution**: careful replication, a set of honest
 negative results, five silent-corruption bugs in the LIBERO/LeRobot stack, and a
 tested harness. Not a new method.
+
+### The same mistake, a second time (2026-08-06)
+
+Recorded because once is an oversight and twice is a pattern.
+
+F14 (camera ablation) and F15 (language ablation) were both written up as
+discoveries, complete with a README table asserting they were "not found in the
+above". Neither claim had been checked against the literature. Both are prior
+art:
+
+- **LIBERO-Plus** (arXiv 2510.13626) §4.1 runs a blank-instruction experiment
+  replacing language with an empty value and concludes VLAs behave as
+  vision-action models. §3 runs a `3rd-black` ablation masking the third-person
+  camera while keeping the wrist view, retaining 43-67% success.
+- **LIBERO-PRO** (arXiv 2510.03827) corrupts instructions with nonsense tokens
+  and finds trajectories nearly unchanged.
+- The underlying methodological point -- that perturbation-based importance
+  confounds information removal with out-of-distribution artifacts -- is
+  established in interpretability (arXiv 2303.01538).
+
+**The aggravating detail: LIBERO-Plus was already cited in this README**, for
+the camera-fragility replication in F1. The paper containing both results was
+one click away in the repo's own bibliography for the entire time.
+
+**Why it happened.** The check is treated as a step that runs after a result is
+interesting enough to write up. By then the result has already been framed as a
+discovery, and re-framing it feels like a loss. The correct order is to search
+before running the experiment, when the answer is still cheap to accept -- and
+when a hit would have *saved* the work rather than devalued it.
+
+**What actually changed as a result.** Nothing about the measurements: the
+numbers stand and the ablations were run correctly. What changed is every
+sentence claiming novelty. The README now leads Result 2 with the prior art
+rather than burying it, and the contribution is stated as an independent
+replication on four policies neither paper covers (GR00T N1.7 postdates both),
+by deletion rather than token corruption, with a no-language null control.
+
+That is a smaller claim, and it is the true one.
 
 **The one open tension**: FIPER uses embedding-space OOD as one of its two
 signals. Measured directly here (F4), embedding displacement carries no signal

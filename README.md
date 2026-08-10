@@ -16,13 +16,17 @@ Built on [LeRobot](https://github.com/huggingface/lerobot) and [LIBERO](https://
 
 Every VLA paper reports success rate on LIBERO or a sibling benchmark, and the field allocates attention on the basis of those numbers. They are collected in simulation, on the same initial states the policy was tuned against, with nothing perturbed.
 
-Robots do not deploy into that. The gap between "scores 97% on LIBERO" and "works in a kitchen" is where the field currently has the least measurement, and the concrete question underneath it — *does this benchmark number mean anything about the policy's robustness?* — is answerable with a laptop and a few thousand rollouts.
+Robots do not deploy into that. The concrete question underneath it — *does this benchmark number mean anything about the policy's robustness?* — is answerable with a laptop and a few thousand rollouts.
 
-**The answer here is no, and the failure mode is worse than noise.** The benchmark does not merely rank policies imprecisely; it assigns identical scores to policies that behave completely differently the moment anything changes.
+**The answer is no, and the failure mode is worse than noise:** the benchmark does not merely rank policies imprecisely, it assigns identical scores to policies that behave completely differently the moment anything changes.
+
+**That answer is not original to this repo, and this README says so throughout.** [LIBERO-Plus](https://arxiv.org/abs/2510.13626) and [LIBERO-PRO](https://arxiv.org/abs/2510.03827) (both Oct 2025) established it across ten policies. What is here is an independent replication on four policies neither covers — including GR00T N1.7, which postdates both — reached by a different method, plus the harness that produced it and an upstream reproducibility fix. See [what is and isn't new](#what-is-and-isnt-new-here); the short version is that almost none of the findings are new and the honest contribution is engineering and replication.
 
 ## Result 1 — the benchmark cannot distinguish policies that are not close
 
 **NVIDIA's GR00T N1.7 (3B) and a 2023 diffusion policy (267M) both score 20/20 on LIBERO-spatial task 0. A hue shift separates them at p ≈ 10⁻¹¹.**
+
+*That success rate hides distinctions is prior art ([RoboEval](https://arxiv.org/html/2507.00435)). The exact tie is a sharp instance of it, not a new claim.*
 
 | axis | GR00T N1.7 (3B) | diffusion (267M) | Fisher p |
 |---|---|---|---|
@@ -48,11 +52,11 @@ That a 3B pretrained model degrades less than a 267M one is unsurprising. The po
 
 Perturbation robustness is a distinct axis of policy quality that the benchmark score does not proxy for. See [F13](docs/FINDINGS.md).
 
-## Result 2 — a perturbation sweep can report robustness that isn't there
+## Result 2 — replicated: these policies ignore inputs they are assumed to use
 
-This one corrected my own conclusion, which is why it is here rather than buried.
+**Prior art, and I did not know it when I ran this.** [LIBERO-Plus](https://arxiv.org/abs/2510.13626) §3–4 already reports both results below — a blank-instruction test showing VLAs function as vision-action models, and a `3rd-black` ablation where masking the third-person camera retains 43–67% success. [LIBERO-PRO](https://arxiv.org/abs/2510.03827) independently finds trajectories unchanged under corrupted instructions. What follows is an **independent replication on four policies neither paper covers**, reached by a different route.
 
-GR00T did not degrade under camera perturbation at *any* magnitude reachable: 15/20 → 13/20 → 16/20 → 19/20 out to **60° and 30cm** of displacement, while every other policy fell to near zero by 45°. I wrote that up as viewpoint robustness. It isn't.
+It began as a mistake. GR00T did not degrade under camera perturbation at *any* magnitude reachable: 15/20 → 13/20 → 16/20 → 19/20 out to **60° and 30cm**, while every other policy fell to near zero by 45°. I wrote that up as viewpoint robustness. The ablation showed it was nothing of the kind.
 
 ![Ablation](docs/figures/ablation.png)
 
@@ -62,11 +66,13 @@ GR00T did not degrade under camera perturbation at *any* magnitude reachable: 15
 | **SmolVLA** | 13/20 | 0/20 (p = 6.4 × 10⁻⁶) | 1/20 (p = 6.8 × 10⁻⁵) | 0/20 (p = 6.4 × 10⁻⁶) |
 | **ACT** — no language input | 18/20 | — | — | 17/20 (p = 0.50) |
 
-Each cell removes that input entirely. GR00T solves the task with the third-person camera **deleted**, and — the sharper result — **scores a perfect 20/20 with the language instruction deleted**. Not degraded. Unchanged.
+Each cell removes that input entirely. GR00T solves the task with the third-person camera **deleted**, and **scores a perfect 20/20 with the language instruction deleted**. Not degraded. Unchanged.
 
-**Perturbing an input can only lower bound its importance.** A flat response means either genuine invariance or non-use, and those are observationally identical under *any* perturbation — only removing the input separates them. Every robustness evaluation built purely on perturbation inherits this blind spot. Here a flat row is now a prompt to ablate, not a finding ([F14](docs/FINDINGS.md), [F15](docs/FINDINGS.md)).
+**Perturbing an input can only lower bound its importance.** A flat response means either genuine invariance or non-use, and those are observationally identical under *any* perturbation — only removing the input separates them. This is well established in interpretability, where perturbation-based importance is known to confound information removal with out-of-distribution artifacts ([Brocki & Chung 2023](https://arxiv.org/abs/2303.01538)). It is worth restating because the VLA robustness benchmarks that report camera-shift curves mostly do not ablate, and "GR00T is robust to a 60° viewpoint shift" is exactly the conclusion that method produces here — and it is wrong. A flat row is a prompt to ablate, not a finding ([F14](docs/FINDINGS.md), [F15](docs/FINDINGS.md)).
 
-The language result says something specific about the benchmark, not about GR00T's capability: **on a single-task LIBERO evaluation the instruction is redundant by construction**, so the benchmark cannot distinguish a policy that reads it from one that ignores it. The checkpoint is fine-tuned on one suite and scored on one task of it. A model marketed as language-conditioned scores identically with no language at all.
+The claim is about the benchmark, not GR00T's capability: **on a single-task LIBERO evaluation the instruction is redundant by construction**, so the score cannot distinguish a policy that reads it from one that ignores it. A model marketed as language-conditioned scores identically with no language at all.
+
+**What the replication adds.** LIBERO-Plus tested OpenVLA variants, π0/π0-fast, Nora, WorldVLA, UniVLA and RIPT-VLA; LIBERO-PRO tested OpenVLA, π0 and π0.5. Neither covers GR00T N1.7, SmolVLA, ACT or a diffusion policy, and GR00T N1.7 postdates both. The method also differs: LIBERO-PRO corrupts instructions with nonsense tokens, which confounds "ignores language" with "tolerates garbage text"; deleting the instruction removes that confound. And the ACT null control — a policy with no language input at all — is what licenses reading GR00T's unchanged score as non-use rather than as a broken experiment.
 
 **Two controls make these readable, and one limit is worth stating.** ACT has no language input, so its 17/20 vs 18/20 confirms the harness perturbs the instruction and nothing else — without it, GR00T's null is indistinguishable from a hook that silently did nothing. But SmolVLA's collapses are *weak* evidence: it drops to 0/20 on a blanked camera **and** on a blank instruction, so it fails on essentially any out-of-distribution input, and those cells cannot separate "needs this input" from "cannot handle a degenerate one." No claim is made that SmolVLA is language-grounded. GR00T's results survive that confound because a null has no such failure mode, and because the camera result is **asymmetric** — same grey frame, either camera, opposite outcome.
 
@@ -93,18 +99,22 @@ Stated plainly, because a reader should not have to reverse-engineer it.
 
 | | status |
 |---|---|
-| Camera perturbation is the most damaging axis | **replication** — [VLATest](https://arxiv.org/abs/2409.12894), LIBERO-Plus |
-| A cheap action-space proxy predicts rollout outcomes | **prior art** — [FIPER](https://arxiv.org/abs/2510.09459), [CI-MSE](https://arxiv.org/abs/2606.29898) |
+| Camera perturbation is the most damaging axis | **replication** — [VLATest](https://arxiv.org/abs/2409.12894), [LIBERO-Plus](https://arxiv.org/abs/2510.13626) |
 | Success rate hides distinctions richer evaluation exposes | **prior art** — [RoboEval](https://arxiv.org/html/2507.00435) |
+| A cheap action-space proxy predicts rollout outcomes | **prior art** — [FIPER](https://arxiv.org/abs/2510.09459), [CI-MSE](https://arxiv.org/abs/2606.29898) |
 | Perturbations interact non-additively | **prior art** — LIBERO-Plus, Table 7 |
-| **Damage and discrimination peak on different axes** | not found in the above — [F12](docs/FINDINGS.md) |
-| **Perturbation cannot distinguish invariance from non-use** | not found in the above — [F14](docs/FINDINGS.md) |
-| **Single-task LIBERO cannot measure language grounding** | not found in the above — [F15](docs/FINDINGS.md) |
+| VLAs largely ignore the language instruction | **replication** — LIBERO-Plus §4.1 runs the same blank-instruction test; [LIBERO-PRO](https://arxiv.org/abs/2510.03827) corrupts instructions and finds trajectories unchanged |
+| A policy can solve the task with the third-person camera masked | **replication** — LIBERO-Plus §3 runs the same `3rd-black` ablation (43–67% retained) |
+| Perturbation cannot distinguish invariance from non-use | **prior art** — established in interpretability ([perturbation artifacts / OOD confound](https://arxiv.org/abs/2303.01538)); LIBERO-Plus applies the invariance-vs-non-use distinction to VLAs |
+| **Damage and discrimination peak on different axes** | not found in the VLA literature — [F12](docs/FINDINGS.md); the analogous idea (choosing perturbations for discriminative power) exists in ML benchmarking generally |
+| **Independent replication on four unstudied policies** | GR00T N1.7, SmolVLA, ACT and a diffusion policy; LIBERO-Plus/PRO cover OpenVLA, π0/π0.5, Nora, WorldVLA, UniVLA, RIPT-VLA |
 | **Five silent-corruption bugs in the LIBERO/LeRobot stack** | found here; one fixed upstream ↓ |
 
-Six candidate contributions were checked against the literature and five were already covered. That check happened late — after two days of validating the probe — and the [findings log](docs/FINDINGS.md) records it as a process failure rather than hiding it.
+**Almost nothing here is a new finding.** Nine candidate contributions were checked against the literature; eight were already covered. The two results this README leads with — that a policy ignores the language instruction, and that it survives having its third-person camera masked — were both **already published in LIBERO-Plus, a paper this README was already citing for something else.** I found them independently and wrote them up as discoveries before checking. That is the second time in this project the literature check came late, and it is recorded in the [findings log](docs/FINDINGS.md) rather than quietly fixed.
 
-**What this repo is: a validated measurement harness, a set of honest negative results, and a real upstream bug fix.** Not a new method.
+What that leaves is genuine but narrower: **an independent replication on four policies nobody had run these tests against** (including GR00T N1.7, released after both papers), arrived at through a different method — deletion rather than token corruption, with a no-language null control — plus the harness, the statistics, and the upstream bug fix.
+
+**What this repo is: a validated measurement harness, an independent replication, a set of honest negative results, and a real upstream bug fix.** Not a new method, and not a new finding.
 
 ## Upstream contribution
 
@@ -149,7 +159,7 @@ Closing that gap is what this project is for.
 
 The results above mostly raise better questions than they answer. Roughly in order of what I would do next:
 
-**1. Does GR00T ignore a *contradictory* instruction?** Blanking shows the instruction is unnecessary (Result 2); swapping in another task's instruction would show it is actively overridden. That is the conclusive version of F15 and it has not been run. The remaining cell of the modality matrix — proprioceptive state — is also untested.
+**1. Does GR00T ignore a *contradictory* instruction?** Blanking shows the instruction is unnecessary (Result 2); swapping in another task's instruction would show it is actively overridden. LIBERO-PRO does something close with nonsense tokens, but a *valid instruction for a different task* is the sharper test and neither paper appears to run it. The remaining cell of the modality matrix — proprioceptive state — is also untested.
 
 **2. Does the tie survive at scale?** GR00T-vs-diffusion is one task at n=20. Running the full 40-task LIBERO suite would establish whether exact ties are common or whether task 0 is a coincidence. This is the single highest-value follow-up and it is purely a compute question.
 
