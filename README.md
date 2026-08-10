@@ -54,18 +54,21 @@ This one corrected my own conclusion, which is why it is here rather than buried
 
 GR00T did not degrade under camera perturbation at *any* magnitude reachable: 15/20 → 13/20 → 16/20 → 19/20 out to **60° and 30cm** of displacement, while every other policy fell to near zero by 45°. I wrote that up as viewpoint robustness. It isn't.
 
-![Camera ablation](docs/figures/camera_ablation.png)
+![Ablation](docs/figures/ablation.png)
 
-| | control | 3rd-person camera blanked | wrist camera blanked |
-|---|---|---|---|
-| **GR00T N1.7** | 20/20 | **18/20** (p = 0.24, n.s.) | 2/20 (p = 1.7 × 10⁻⁹) |
-| **SmolVLA** | 13/20 | 0/20 (p = 6.4 × 10⁻⁶) | 1/20 (p = 6.8 × 10⁻⁵) |
+| | control | 3rd-person camera | wrist camera | language instruction |
+|---|---|---|---|---|
+| **GR00T N1.7** | 20/20 | **18/20** (p = 0.24, n.s.) | 2/20 (p = 1.7 × 10⁻⁹) | **20/20** (p = 1.0) |
+| **SmolVLA** | 13/20 | 0/20 (p = 6.4 × 10⁻⁶) | 1/20 (p = 6.8 × 10⁻⁵) | 0/20 (p = 6.4 × 10⁻⁶) |
+| **ACT** — no language input | 18/20 | — | — | 17/20 (p = 0.50) |
 
-GR00T solves the task with the third-person camera **deleted entirely**. The sweep had been perturbing a channel the policy barely uses.
+Each cell removes that input entirely. GR00T solves the task with the third-person camera **deleted**, and — the sharper result — **scores a perfect 20/20 with the language instruction deleted**. Not degraded. Unchanged.
 
-**Perturbing an input can only lower bound its importance.** A flat response means either genuine invariance or non-use, and those are observationally identical under *any* perturbation — only removing the input separates them. Every robustness evaluation built purely on perturbation inherits this blind spot. Here a flat row is now treated as a prompt to ablate, not as a finding ([F14](docs/FINDINGS.md)).
+**Perturbing an input can only lower bound its importance.** A flat response means either genuine invariance or non-use, and those are observationally identical under *any* perturbation — only removing the input separates them. Every robustness evaluation built purely on perturbation inherits this blind spot. Here a flat row is now a prompt to ablate, not a finding ([F14](docs/FINDINGS.md), [F15](docs/FINDINGS.md)).
 
-The SmolVLA row is the control, and it does two jobs. It proves the ablation actually reaches the policy — SmolVLA collapses to 0/20 — and it marks the honest limit: SmolVLA fails on *both* cameras, so for that model the experiment cannot separate "needs this input" from "cannot handle an out-of-distribution grey frame." GR00T's result survives that confound only because it is **asymmetric**: same grey frame, either camera, opposite outcome.
+The language result says something specific about the benchmark, not about GR00T's capability: **on a single-task LIBERO evaluation the instruction is redundant by construction**, so the benchmark cannot distinguish a policy that reads it from one that ignores it. The checkpoint is fine-tuned on one suite and scored on one task of it. A model marketed as language-conditioned scores identically with no language at all.
+
+**Two controls make these readable, and one limit is worth stating.** ACT has no language input, so its 17/20 vs 18/20 confirms the harness perturbs the instruction and nothing else — without it, GR00T's null is indistinguishable from a hook that silently did nothing. But SmolVLA's collapses are *weak* evidence: it drops to 0/20 on a blanked camera **and** on a blank instruction, so it fails on essentially any out-of-distribution input, and those cells cannot separate "needs this input" from "cannot handle a degenerate one." No claim is made that SmolVLA is language-grounded. GR00T's results survive that confound because a null has no such failure mode, and because the camera result is **asymmetric** — same grey frame, either camera, opposite outcome.
 
 ## Result 3 — the most damaging perturbation is the worst one for comparing policies
 
@@ -96,6 +99,7 @@ Stated plainly, because a reader should not have to reverse-engineer it.
 | Perturbations interact non-additively | **prior art** — LIBERO-Plus, Table 7 |
 | **Damage and discrimination peak on different axes** | not found in the above — [F12](docs/FINDINGS.md) |
 | **Perturbation cannot distinguish invariance from non-use** | not found in the above — [F14](docs/FINDINGS.md) |
+| **Single-task LIBERO cannot measure language grounding** | not found in the above — [F15](docs/FINDINGS.md) |
 | **Five silent-corruption bugs in the LIBERO/LeRobot stack** | found here; one fixed upstream ↓ |
 
 Six candidate contributions were checked against the literature and five were already covered. That check happened late — after two days of validating the probe — and the [findings log](docs/FINDINGS.md) records it as a process failure rather than hiding it.
@@ -128,7 +132,7 @@ Closing that gap is what this project is for.
 
 ## Current state
 
-**Working:** perturbation engine (6 axes + extended-range + camera ablation), resumable sweeps, Wilson intervals + Holm-corrected Fisher tests, the 4-policy battery, LIBERO adapter, Tier 1 instrumentation, figures, 105 tests.
+**Working:** perturbation engine (6 axes + extended-range + camera and language ablation), resumable sweeps, Wilson intervals + Holm-corrected Fisher tests, the 4-policy battery, LIBERO adapter, Tier 1 instrumentation, figures, 108 tests.
 
 **Measured:** GR00T N1.7 (3B), SmolVLA (450M), diffusion (267M) and ACT (52M) on `libero_spatial` task 0 under one pipeline; a 12-task single-policy magnitude study; a 3-task replanning study; camera ablation on two policies.
 
@@ -145,7 +149,7 @@ Closing that gap is what this project is for.
 
 The results above mostly raise better questions than they answer. Roughly in order of what I would do next:
 
-**1. Which inputs does each policy actually use?** Result 2 ablates one camera on two policies. The natural extension is a full modality-ablation matrix — every camera, proprioceptive state, and the language instruction — across all four policies. Language is the interesting cell: SmolVLA and GR00T are language-conditioned, ACT is not, and if the language-conditioned models solve LIBERO with the instruction blanked then "language-conditioned" is a claim about architecture rather than about behaviour on this benchmark.
+**1. Does GR00T ignore a *contradictory* instruction?** Blanking shows the instruction is unnecessary (Result 2); swapping in another task's instruction would show it is actively overridden. That is the conclusive version of F15 and it has not been run. The remaining cell of the modality matrix — proprioceptive state — is also untested.
 
 **2. Does the tie survive at scale?** GR00T-vs-diffusion is one task at n=20. Running the full 40-task LIBERO suite would establish whether exact ties are common or whether task 0 is a coincidence. This is the single highest-value follow-up and it is purely a compute question.
 
@@ -189,8 +193,8 @@ PYTHONPATH=src python -m faultline.sweep.battery \
 Trials append to `trials.jsonl` keyed by `(axis, magnitude, seed)`, so an interrupted sweep resumes and a partial sweep stays analyzable.
 
 ```bash
-pytest                 # 105 tests
-pytest -m "not slow"   # 86 unit tests, no simulator
+pytest                 # 108 tests
+pytest -m "not slow"   # 89 unit tests, no simulator
 pytest -m slow         # 19 integration tests against a real LIBERO scene
 ```
 

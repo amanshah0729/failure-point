@@ -200,3 +200,49 @@ def test_scene_declares_axis_and_describe(factory):
     p = factory()
     assert isinstance(p.axis, Axis)
     assert p.describe(PerturbationSpec(axis=p.axis, magnitude=0.5, seed=0))
+
+
+# --- language ablation -------------------------------------------------------
+# These guard the failure mode the ablation exists to avoid: a perturbation that
+# silently does nothing is indistinguishable from a policy that is invariant to
+# it, and would be reported as robustness.
+
+
+def test_language_dropout_removes_instruction():
+    from faultline.perturb.base import Axis, PerturbationSpec
+    from faultline.perturb.language import LanguageDropout
+
+    p = LanguageDropout()
+    text = "pick up the black bowl"
+    assert p.modify_instruction(text, PerturbationSpec(axis=Axis.LANGUAGE, magnitude=1.0)) == ""
+    # magnitude 0.0 must be an exact no-op, like every other axis
+    assert p.modify_instruction(text, PerturbationSpec(axis=Axis.LANGUAGE, magnitude=0.0)) == text
+
+
+def test_language_hook_is_wired_into_the_runner():
+    """The hook existed for months without being called by `runner.run`."""
+    from faultline.perturb.base import Axis, PerturbationSpec
+    from faultline.perturb.language import LanguageDropout
+    from faultline.perturb.sensor import GaussianNoise
+    from faultline.sweep.runner import TrialRunner
+
+    drop = PerturbationSpec(axis=Axis.LANGUAGE, magnitude=1.0)
+    obs = {"task": ["pick up the black bowl"]}
+
+    assert TrialRunner._apply_language(LanguageDropout(), drop, dict(obs))["task"] == [""]
+    # a non-language perturbation must leave the instruction alone
+    assert TrialRunner._apply_language(GaussianNoise(), drop, dict(obs))["task"] == obs["task"]
+
+
+def test_language_hook_raises_when_no_instruction_present():
+    """Silently skipping would look exactly like language invariance."""
+    import pytest
+
+    from faultline.perturb.base import Axis, PerturbationSpec
+    from faultline.perturb.language import LanguageDropout
+    from faultline.sweep.runner import TrialRunner
+
+    with pytest.raises(KeyError):
+        TrialRunner._apply_language(
+            LanguageDropout(), PerturbationSpec(axis=Axis.LANGUAGE, magnitude=1.0), {}
+        )

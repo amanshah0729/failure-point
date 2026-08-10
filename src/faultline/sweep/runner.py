@@ -38,6 +38,8 @@ from typing import Any
 import numpy as np
 import torch
 
+from faultline.perturb.base import BasePerturbation
+
 
 def _hub_id_from_cache_path(path: str) -> str | None:
     """Recover "org/model" from a HuggingFace cache directory path.
@@ -457,6 +459,10 @@ class TrialRunner:
         for step in range(self.max_steps):
             o = preprocess_observation(obs)
             o = attach_task(self.vec_env, o)
+            # Language perturbations act on the instruction attached above and
+            # before the policy's own preprocessor tokenizes it.
+            for pert, spec in perturbations:
+                o = self._apply_language(pert, spec, o)
             o = self.env_pre(o)
             # Sensor perturbations act on the policy's view, after the env
             # pipeline has produced tensors in training convention.
@@ -537,6 +543,26 @@ class TrialRunner:
         for k in keys:
             arr = np.transpose(out[k], (2, 0, 1))[None]
             o[k] = torch.from_numpy(np.ascontiguousarray(arr)).to(o[k].device, o[k].dtype)
+        return o
+
+    @staticmethod
+    def _apply_language(pert: Any, spec: Any, o: dict[str, Any]) -> dict[str, Any]:
+        """Route the batched instruction through a perturbation's language hook.
+
+        Only fires for perturbations that actually override `modify_instruction`;
+        the base implementation is identity, so calling it on every perturbation
+        would be harmless but would hide a typo in an axis name behind a no-op.
+        """
+        if type(pert).modify_instruction is BasePerturbation.modify_instruction:
+            return o
+        tasks = o.get("task")
+        if not tasks:
+            raise KeyError(
+                "language perturbation requested but the observation carries no "
+                "'task' field. A silently-skipped instruction perturbation would "
+                "look like language invariance."
+            )
+        o["task"] = [pert.modify_instruction(str(t), spec) for t in tasks]
         return o
 
     def _peek_chunk(self) -> np.ndarray | None:

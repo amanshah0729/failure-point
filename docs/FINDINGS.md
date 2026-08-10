@@ -597,6 +597,59 @@ is informative exactly when it is asymmetric.
 may be a property of the architecture or of this task; distinguishing those
 needs the same ablation across a suite.
 
+### F15. Single-task LIBERO evaluation cannot measure language grounding — **CONFIRMED**
+
+Applying F14's logic to language. GR00T and SmolVLA are both described as
+language-conditioned. Rewording cannot test that claim — a policy that ignores
+the instruction is trivially robust to rewording — so the instruction is
+removed outright.
+
+| | control | instruction deleted | p |
+|---|---|---|---|
+| **GR00T N1.7** | 20/20 | **20/20** | 1.0 |
+| **SmolVLA** | 13/20 | 0/20 | 6.4e-06 |
+| **ACT** (null control) | 18/20 | 17/20 | 0.50 |
+
+One-sided Fisher against each model's own control, 20 rollouts per cell,
+`libero_spatial` t0, LeRobot 0.6.2.
+
+**GR00T scores a perfect 20/20 with the language instruction deleted.** Not
+degraded — unchanged. Whatever it is doing on this task, the text is not an
+input it needs.
+
+ACT is the null control and is what makes the GR00T row interpretable. ACT has
+no language input at all, so its cell must equal its control; 17/20 vs 18/20
+confirms the harness is perturbing the instruction and nothing else. Without
+that row, GR00T's null is indistinguishable from a hook that silently did
+nothing — which is exactly the failure mode M2 and F14 are about.
+
+**The two directions are not equally strong.** GR00T's null is robust: a null
+result has no out-of-distribution confound, because "an empty string is
+unusual" cannot *cause* an unchanged perfect score. SmolVLA's collapse is much
+weaker evidence than it appears — SmolVLA also drops to 0/20 when its camera is
+blanked (F14), so it fails on essentially any out-of-distribution input, and
+0/20 here does not separate "uses language" from "cannot handle an empty
+string". **No claim is made that SmolVLA is language-grounded.**
+
+The claim is about the evaluation, not about GR00T's capability: **on a
+single-task LIBERO evaluation the instruction carries no information the policy
+needs**, so the benchmark cannot distinguish a policy that reads it from one
+that ignores it. The checkpoint is fine-tuned on one suite and evaluated on one
+task of it; within that setting the text is redundant by construction. This is
+the same failure as F13 and F14 — the standard evaluation assigning identical
+numbers to meaningfully different behaviour — with an entire input modality as
+the difference.
+
+*Not tested*: whether GR00T actively ignores a *contradictory* instruction.
+Blanking shows the instruction is unnecessary; swapping in another task's
+instruction would show it is overridden. That is the sharper experiment and it
+has not been run.
+
+*Caveat*: one task, n=20, and the result is expected to weaken on a multi-task
+evaluation where the instruction is the only thing disambiguating targets. That
+is the point — the redundancy is a property of how the benchmark is run, not of
+the model.
+
 ---
 
 ## Methodological

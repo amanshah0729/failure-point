@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 
 from faultline.perturb.base import Axis, PerturbationSpec
+from faultline.perturb.language import LanguageDropout
 from faultline.perturb.scene import CameraPose, Lighting, Texture
 from faultline.perturb.sensor import CameraDropout, Brightness, GaussianNoise, MotionBlur
 from faultline.sweep.runner import TrialRunner
@@ -53,6 +54,9 @@ AXES = {
     # Camera ablation: is a policy robust to a viewpoint, or ignoring it?
     "drop_main": CameraDropout("image"),
     "drop_wrist": CameraDropout("wrist_image", "image2"),
+    # The same question for language. Rewording cannot answer it: a policy that
+    # ignores the instruction is trivially robust to rewording.
+    "drop_language": LanguageDropout(),
 }
 
 DEFAULT_MAGNITUDES = (0.25, 0.5, 0.75, 1.0)

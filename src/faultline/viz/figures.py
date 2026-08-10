@@ -816,7 +816,9 @@ def _holm(pvals: list[float], alpha: float = 0.05) -> list[bool]:
     return out
 
 
-def camera_ablation(models: list[tuple[str, dict]], out: Path, n: int = 20) -> Path:
+def camera_ablation(models: list[tuple[str, dict]], out: Path, n: int = 20,
+                    conds: list[str] | None = None, title: str = "",
+                    subtitle: str = "") -> Path:
     """Control vs each camera blanked, per policy.
 
     Paired bars in one panel rather than small multiples: the argument is the
@@ -824,40 +826,51 @@ def camera_ablation(models: list[tuple[str, dict]], out: Path, n: int = 20) -> P
     either camera, opposite outcome -- so the two ablation bars must sit
     adjacent to be read against each other.
 
-    `models` is [(name, {"control": k, "drop_main": k, "drop_wrist": k}), ...].
+    `models` is [(name, {cond: successes}), ...] and must contain "control".
+    `conds` selects which ablations to draw and in what order; a model missing a
+    condition is skipped for that bar rather than plotted as zero, since a
+    missing measurement and a measured 0/20 mean opposite things here.
     """
     from scipy.stats import fisher_exact
 
-    conds = ["control", "drop_main", "drop_wrist"]
-    labels = ["control", "3rd-person\nblanked", "wrist\nblanked"]
+    conds = list(conds or ["drop_main", "drop_wrist"])
+    pretty = {"drop_main": "3rd-person\nblanked", "drop_wrist": "wrist\nblanked",
+              "drop_language": "instruction\ndeleted"}
+    labels = ["control"] + [pretty.get(c, c) for c in conds]
+    conds = ["control"] + conds
     x = np.arange(len(models))
-    w = 0.26
+    w = 0.78 / len(conds)
+    off = (len(conds) - 1) / 2.0
 
-    fig, ax = plt.subplots(figsize=(8.2, 4.6))
+    fig, ax = plt.subplots(figsize=(2.9 * len(models) + 2.6, 4.6))
     fig.patch.set_facecolor(SURFACE)
     _style(ax)
     ax.grid(False, axis="x")
 
     for j, cond in enumerate(conds):
-        vals = [m[1][cond] for m in models]
+        present = [cond in m[1] for m in models]
+        vals = [m[1].get(cond, 0) for m in models]
         # Control is the reference, drawn in ink; ablations take the
         # significant/not colouring every other figure here uses.
         colors = []
         for name, d in models:
-            if cond == "control":
+            if cond == "control" or cond not in d:
                 colors.append(INK_2)
                 continue
             _, p = fisher_exact([[d[cond], n - d[cond]],
                                  [d["control"], n - d["control"]]], alternative="less")
             colors.append(RED if p < 0.05 else BLUE)
-        bars = ax.bar(x + (j - 1) * w, vals, w * 0.9, color=colors, zorder=3)
+        bars = ax.bar(x + (j - off) * w, [v if pr else 0 for v, pr in zip(vals, present)],
+                      w * 0.9, color=colors, zorder=3)
         # A zero bar has no height and would read as a missing condition rather
         # than a measured 0/20, which is the strongest cell in the figure.
-        for b, v, col in zip(bars, vals, colors):
-            if v == 0:
+        for b, v, col, pr in zip(bars, vals, colors, present):
+            if v == 0 and pr:
                 ax.plot([b.get_x(), b.get_x() + b.get_width()], [0.08, 0.08],
                         color=col, lw=3.2, solid_capstyle="butt", zorder=4)
-        for b, v, name_d in zip(bars, vals, models):
+        for b, v, name_d, pr in zip(bars, vals, models, present):
+            if not pr:
+                continue
             note = ""
             if cond != "control":
                 _, p = fisher_exact([[v, n - v],
@@ -869,8 +882,10 @@ def camera_ablation(models: list[tuple[str, dict]], out: Path, n: int = 20) -> P
                         ha="center", fontsize=8.6, color=INK_2)
 
     for j, lab in enumerate(labels):
-        for i in x:
-            ax.annotate(lab, (i + (j - 1) * w, -1.4), ha="center", va="top",
+        for i, (nm, d) in enumerate(models):
+            if conds[j] != "control" and conds[j] not in d:
+                continue
+            ax.annotate(lab, (i + (j - off) * w, -1.4), ha="center", va="top",
                         fontsize=8.2, color=MUTED, annotation_clip=False)
 
     ax.set_xticks(x)
@@ -878,9 +893,10 @@ def camera_ablation(models: list[tuple[str, dict]], out: Path, n: int = 20) -> P
     ax.tick_params(axis="x", length=0, pad=34)
     ax.set_ylim(0, n * 1.22)
     ax.set_ylabel(f"successes / {n}", fontsize=9.5, color=INK_2)
-    fig.suptitle("A flat perturbation curve can mean the policy ignores that input",
+    fig.suptitle(title or "A flat perturbation curve can mean the policy ignores that input",
                  fontsize=13, color=INK, fontweight="700", x=0.012, ha="left", y=1.0)
     fig.text(0.012, 0.925,
+             subtitle or
              "GR00T tolerates a 60° camera shift because it barely uses the third-person "
              "camera — blanking it entirely costs nothing. Blanking the wrist camera ends the task.",
              fontsize=9.2, color=INK_2, ha="left")
