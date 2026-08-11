@@ -1,0 +1,66 @@
+[
+ {
+  "key": "camera_x3@0.50",
+  "axis": "camera_x3",
+  "magnitude": 0.5,
+  "d_rep": NaN,
+  "d_act": 0.47028571367263794,
+  "gain": NaN
+ },
+ {
+  "key": "camera_x3@0.75",
+  "axis": "camera_x3",
+  "magnitude": 0.75,
+  "d_rep": NaN,
+  "d_act": 0.4160267661015193,
+  "gain": NaN
+ },
+ {
+  "key": "camera_x3@0.25",
+  "axis": "camera_x3",
+  "magnitude": 0.25,
+  "d_rep": NaN,
+  "d_act": 0.4153551906347275,
+  "gain": NaN
+ },
+ {
+  "key": "camera_x3@1.00",
+  "axis": "camera_x3",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.4105135252078374,
+  "gain": NaN
+ },
+ {
+  "key": "blur_x3@1.00",
+  "axis": "blur_x3",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.36392498513062793,
+  "gain": NaN
+ },
+ {
+  "key": "blur_x3@0.75",
+  "axis": "blur_x3",
+  "magnitude": 0.75,
+  "d_rep": NaN,
+  "d_act": 0.2884646952152252,
+  "gain": NaN
+ },
+ {
+  "key": "blur_x3@0.50",
+  "axis": "blur_x3",
+  "magnitude": 0.5,
+  "d_rep": NaN,
+  "d_act": 0.24127632876237234,
+  "gain": NaN
+ },
+ {
+  "key": "blur_x3@0.25",
+  "axis": "blur_x3",
+  "magnitude": 0.25,
+  "d_rep": NaN,
+  "d_act": 0.13487120469411215,
+  "gain": NaN
+ }
+]

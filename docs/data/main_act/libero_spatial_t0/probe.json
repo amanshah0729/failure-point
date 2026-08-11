@@ -1,0 +1,50 @@
+[
+ {
+  "key": "noise@1.00",
+  "axis": "noise",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 1.0111611982186635,
+  "gain": NaN
+ },
+ {
+  "key": "texture@1.00",
+  "axis": "texture",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.8953055342038473,
+  "gain": NaN
+ },
+ {
+  "key": "brightness@1.00",
+  "axis": "brightness",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.8000200043121973,
+  "gain": NaN
+ },
+ {
+  "key": "blur@1.00",
+  "axis": "blur",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.7924303313096365,
+  "gain": NaN
+ },
+ {
+  "key": "camera@1.00",
+  "axis": "camera",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.7797639518976212,
+  "gain": NaN
+ },
+ {
+  "key": "lighting@1.00",
+  "axis": "lighting",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.3384862095117569,
+  "gain": NaN
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "key": "drop_wrist@1.00",
+  "axis": "drop_wrist",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.47368864715099335,
+  "gain": NaN
+ },
+ {
+  "key": "drop_main@1.00",
+  "axis": "drop_main",
+  "magnitude": 1.0,
+  "d_rep": NaN,
+  "d_act": 0.18440880378087363,
+  "gain": NaN
+ }
+]

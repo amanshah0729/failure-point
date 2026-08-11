@@ -35,8 +35,9 @@ checkpoints/
 logs/
 *.log
 
-# Datasets / large media
-data/
+# Datasets / large media. `/data/` is anchored to the repo root so it does
+# not swallow docs/data/, which is the committed evidence for the tables.
+/data/
 datasets/
 *.mp4
 *.avi
@@ -57,3 +58,6 @@ artifacts/
 .DS_Store
 .idea/
 .vscode/
+
+# Local working notes: outreach drafts, scratch. Not part of the project.
+.local/
