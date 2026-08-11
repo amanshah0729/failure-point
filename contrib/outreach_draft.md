@@ -29,14 +29,10 @@ LIBERO-Plus's conclusion on a model released after that paper, by deletion
 rather than token corruption, with a no-language policy (ACT) as a null
 control.
 
-Two things I'd flag honestly:
-
-- I initially wrote the camera result up as viewpoint robustness. It isn't —
-  the ablation showed the policy barely uses that camera. The repo records the
-  correction rather than the tidy version.
-- I then wrote both results up as novel before checking the literature, and
-  they aren't. The findings log records that too, including the fact that the
-  paper that scooped me was already in my own bibliography.
+I'd originally written the camera result up as viewpoint robustness — the
+ablation showed the policy barely uses that camera at all. The repo keeps the
+correction rather than the tidy version, along with a falsified hypothesis and
+a probe that doesn't work well enough to use.
 
 Also fixed a reproducibility bug in LeRobot's LIBERO env along the way
 (huggingface/lerobot#4315) — `reset(seed=...)` wasn't deterministic, so any
@@ -53,13 +49,15 @@ Thanks for reading,
 
 ## Notes on why it's written this way
 
-**Leading with the replication, not the finding.** Anyone in this area has read
-LIBERO-Plus. Claiming its results as yours is the fastest way to lose them; the
-replication on newer models is real and stands on its own.
+**Cite LIBERO-Plus, don't hide it.** Anyone in this area has read it, so
+claiming its results is the fastest way to lose them — and unnecessary, since
+replication on models it doesn't cover stands on its own. State it once, in
+passing, with confidence.
 
-**The two "honestly" bullets are the strongest part of the email.** A student
-who corrects their own headline result and records being scooped is signalling
-something rarer than a finding. Do not cut them to save space.
+**Keep the self-correction line.** A student who overturns their own headline
+result is signalling something rarer than a finding. It is one sentence about
+the science — not an apology, and not a confession about literature searching,
+which belongs in the findings log and not in a first email.
 
 **The bug fix is load-bearing.** It is the one unambiguous, verifiable
 contribution — a real fix to a tool the recipient probably uses.
