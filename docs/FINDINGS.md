@@ -597,7 +597,7 @@ is informative exactly when it is asymmetric.
 may be a property of the architecture or of this task; distinguishing those
 needs the same ablation across a suite.
 
-**PRIOR ART (checked after the fact, 2026-08-06).** LIBERO-Plus
+**Prior art** (checked 2026-08-06, after the experiment). LIBERO-Plus
 (arXiv 2510.13626) §3 already runs this experiment. Their `3rd-black`
 condition masks the third-person view while preserving the wrist camera and
 retains 43-67% success; their `all-black` condition collapses. They draw the
@@ -607,7 +607,7 @@ underlying methodological point is older still: perturbation-based importance
 is known in interpretability to confound information removal with
 out-of-distribution artifacts (arXiv 2303.01538).
 
-**This finding is therefore a replication, not a discovery.** What it adds is
+This is a replication rather than a discovery. What it adds is
 the model set: LIBERO-Plus evaluates OpenVLA variants, pi0/pi0-fast, Nora,
 WorldVLA, UniVLA and RIPT-VLA. GR00T N1.7 postdates that paper and is not in
 it, nor are SmolVLA, ACT or a diffusion policy. The claim is downgraded to
@@ -666,7 +666,7 @@ evaluation where the instruction is the only thing disambiguating targets. That
 is the point -- the redundancy is a property of how the benchmark is run, not of
 the model.
 
-**PRIOR ART (checked after the fact, 2026-08-06).** This is not new. LIBERO-Plus
+**Prior art** (checked 2026-08-06, after the experiment). LIBERO-Plus
 (arXiv 2510.13626) §4.1 runs a "blank instruction experiment" replacing language
 input with an empty value and reports that OpenVLA-OFT holds performance on the
 object suite without it, concluding the models act as vision-action rather than
@@ -675,8 +675,8 @@ instructions with nonsense tokens and finds trajectories "nearly unchanged",
 concluding that "apparent instruction-following capability does not stem from
 genuine language grounding".
 
-**F15 is a replication.** Three things distinguish it, none of them the finding
-itself:
+F15 is therefore a replication. Three things distinguish it, none of them the
+finding itself:
 
 1. **Model set.** LIBERO-Plus covers OpenVLA variants, pi0/pi0-fast, Nora,
    WorldVLA, UniVLA, RIPT-VLA; LIBERO-PRO covers OpenVLA, pi0, pi0.5. GR00T N1.7
