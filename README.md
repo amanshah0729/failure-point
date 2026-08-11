@@ -110,7 +110,7 @@ Stated plainly, because a reader should not have to reverse-engineer it.
 | Perturbation cannot distinguish invariance from non-use | **prior art** — established in interpretability ([perturbation artifacts / OOD confound](https://arxiv.org/abs/2303.01538)); LIBERO-Plus applies the invariance-vs-non-use distinction to VLAs |
 | **Damage and discrimination peak on different axes** | not found in the VLA literature — [F12](docs/FINDINGS.md); the analogous idea (choosing perturbations for discriminative power) exists in ML benchmarking generally |
 | **Independent replication on four unstudied policies** | GR00T N1.7, SmolVLA, ACT and a diffusion policy; LIBERO-Plus/PRO cover OpenVLA, π0/π0.5, Nora, WorldVLA, UniVLA, RIPT-VLA |
-| **Five silent-corruption bugs in the LIBERO/LeRobot stack** | found here; one fixed upstream ↓ |
+| **Five silent-corruption bugs in the LIBERO/LeRobot stack** | found here; one fix submitted upstream ↓ |
 
 Nine candidate contributions were checked against the literature and eight were already covered. The results this README leads with are replications, obtained independently and matched to LIBERO-Plus afterwards. The findings log records when each check happened.
 
