@@ -840,12 +840,24 @@ environment, so **the four models were compared under perturbations pointing in
 different directions**. A resumed sweep changed direction mid-sweep, which is
 M3 in a different costume.
 
-The headline results are large enough to survive it as *directions* rather than
-as exact numbers: a 20/20 versus 0/20 split does not turn on the sign of a
-brightness shift, and F12's damage-versus-discrimination ordering is a
-six-axis rank correlation rather than a per-cell comparison. But the exact
-per-cell counts in Result 1 and F13 were measured under an uncontrolled
-difference, and should be re-run before any of them is quoted as a number.
+**Re-run, and every claim held.** All four policies were re-measured on the six
+randomised axes with the fix in place, same seeds, same LeRobot version:
+
+| model | camera | lighting | texture | noise | brightness | blur |
+|---|---|---|---|---|---|---|
+| GR00T | 15 -> 13 | 20 -> 19 | 20 -> 20 | 20 -> 20 | 20 -> 20 | 20 -> 20 |
+| diffusion | 1 -> 2 | 8 -> 6 | 0 -> 3 | 5 -> 6 | 0 -> 0 | 16 -> 19 |
+| SmolVLA | 4 -> 4 | 14 -> 14 | 9 -> 11 | 6 -> 5 | 15 -> 12 | 6 -> 6 |
+| ACT | 3 -> 2 | 17 -> 17 | 0 -> 3 | 0 -> 0 | 1 -> 0 | 0 -> 0 |
+
+**No cell moved by more than 3 out of 20**, and every control cell reproduced
+its published count exactly (20/20, 20/20, 13/20, 18/20), which is the check
+that the only thing the fix changed was perturbation direction.
+
+Result 1 stands: the nominal tie is still 20/20 against 20/20, `brightness`
+still separates GR00T from the diffusion policy at p = 1.5e-11, and `texture`
+weakened from 0/20 to 3/20 while remaining at p = 2.6e-8. The README now quotes
+the post-fix numbers, since those are the ones produced by correct code.
 
 Fixed with a blake2b digest of `(axis, seed)`. Regression tests live in
 `tests/test_perturb.py::TestCrossProcessDeterminism` and **must** spawn a

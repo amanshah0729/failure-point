@@ -31,14 +31,16 @@ Robots do not deploy into that. The concrete question underneath it — *does th
 | axis | GR00T N1.7 (3B) | diffusion (267M) | Fisher p |
 |---|---|---|---|
 | **nominal — the benchmark score** | 20/20 | 20/20 | **1.0** |
-| under `texture` | 20/20 | 0/20 | **1.5 × 10⁻¹¹** |
 | under `brightness` | 20/20 | 0/20 | **1.5 × 10⁻¹¹** |
-| under `noise` | 20/20 | 5/20 | 7.7 × 10⁻⁷ |
-| under `camera` | 15/20 | 1/20 | 1.0 × 10⁻⁵ |
-| under `lighting` | 20/20 | 8/20 | 4.5 × 10⁻⁵ |
-| under `blur` | 20/20 | 16/20 | 0.106 |
+| under `texture` | 20/20 | 3/20 | **2.6 × 10⁻⁸** |
+| under `noise` | 20/20 | 6/20 | 3.3 × 10⁻⁶ |
+| under `lighting` | 19/20 | 6/20 | 3.9 × 10⁻⁵ |
+| under `camera` | 13/20 | 2/20 | 7.7 × 10⁻⁴ |
+| under `blur` | 20/20 | 19/20 | 1.0 |
 
 Not "hard to separate" but an exact tie, then perfect-score-to-zero under a perturbation neither model trained against. Identical pipeline, seeds, initial states and LeRobot version.
+
+These are the numbers after the [M8](docs/FINDINGS.md) reproducibility fix, which is the only version worth quoting: before it, perturbation *directions* were re-randomised per process, so the four models had been compared under perturbations pointing different ways. The re-run moved no cell by more than 3 in any of the four models, and every claim above survived — the tie is still exact, `brightness` still separates at 10⁻¹¹, and `texture` weakened from 0/20 to 3/20 while staying at 10⁻⁸.
 
 That a 3B pretrained model degrades less than a 267M one is unsurprising. The point is that the metric the field reports cannot express it at all. Both models are fine-tuned specialists on this suite, so this is not a generalist-versus-specialist story.
 
@@ -250,6 +252,6 @@ The runner derives camera-key mapping, normalization statistics and dtype from t
 
 Every trial is fully determined by `(suite, task_id, axis, magnitude, seed)`. Given identical inputs the harness produces bit-exact identical rollouts — verified, not assumed. Perturbations derive randomness from both the seed and the axis name, so two axes at the same seed don't draw correlated samples.
 
-That last property was broken until 2026-08-10: the per-axis stream came from `hash((axis, seed))`, which Python salts per interpreter, so perturbation *directions* were re-randomised on every invocation while magnitudes stayed exact. Since each policy is a separate invocation and GR00T runs in a second environment, the four models in Result 1 were compared under perturbations pointing in different directions. The large splits survive as directions; the exact per-cell counts were measured under an uncontrolled difference and are being re-run. Fixed, with regression tests that spawn a subprocess — see [M8](docs/FINDINGS.md).
+That last property was broken until 2026-08-10: the per-axis stream came from `hash((axis, seed))`, which Python salts per interpreter, so perturbation *directions* were re-randomised on every invocation while magnitudes stayed exact. Since each policy is a separate invocation and GR00T runs in a second environment, the four models in Result 1 were compared under perturbations pointing in different directions. Fixed, with regression tests that spawn a subprocess, and all four policies re-measured on the six randomised axes: no cell moved by more than 3 out of 20, every control reproduced exactly, and every claim in Result 1 held — see [M8](docs/FINDINGS.md).
 
 ~2,000 rollouts logged in `docs/data/` and `runs/`.
