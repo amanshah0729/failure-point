@@ -806,6 +806,56 @@ be compared between papers; the ordering of what breaks a policy is. **Report
 the profile, pin the version, and never compare a score to one computed under
 a different LeRobot.**
 
+### M8. Perturbation directions were re-randomised on every run — **CONFIRMED, and it qualifies the cross-model results**
+
+`BasePerturbation.rng` seeded from `abs(hash((self.axis.value, spec.seed)))`.
+Python salts `str.__hash__` per interpreter (PEP 456, default since 3.3), so
+the stream was constant within a process and different in the next.
+
+Demonstrated on the same spec `(brightness, magnitude=0.5, seed=0)` in three
+fresh interpreters, before the fix:
+
+```
+run 1:  brightness sign=-1   camera axis=[-0.984  0.057 -0.169]
+run 2:  brightness sign=+1   camera axis=[ 0.273  0.527  0.805]
+run 3:  brightness sign=+1   camera axis=[-0.119  0.391  0.913]
+```
+
+Six axes drew from it: camera pose (rotation axis and shift direction),
+lighting (sign and direction), texture (hue direction), Gaussian noise (the
+field), motion blur (axis), and brightness -- where the draw decides whether
+the image is **brightened or darkened**.
+
+*What it does and does not invalidate.* Magnitude is deterministic, so every
+degradation-versus-magnitude curve is measured at the physical strength it
+claims. Ablations (`drop_main`, `drop_wrist`, language blanking) draw no
+randomness and are untouched, so F14 and F15 stand unchanged. Within a single
+uninterrupted sweep every cell shares one direction, so a sweep is internally
+consistent.
+
+What it does undermine is the claim of bit-exact reproducibility, and — more
+sharply — the phrase "identical pipeline, seeds and initial states" in Result
+1. Each policy is a separate CLI invocation and GR00T runs in a second virtual
+environment, so **the four models were compared under perturbations pointing in
+different directions**. A resumed sweep changed direction mid-sweep, which is
+M3 in a different costume.
+
+The headline results are large enough to survive it as *directions* rather than
+as exact numbers: a 20/20 versus 0/20 split does not turn on the sign of a
+brightness shift, and F12's damage-versus-discrimination ordering is a
+six-axis rank correlation rather than a per-cell comparison. But the exact
+per-cell counts in Result 1 and F13 were measured under an uncontrolled
+difference, and should be re-run before any of them is quoted as a number.
+
+Fixed with a blake2b digest of `(axis, seed)`. Regression tests live in
+`tests/test_perturb.py::TestCrossProcessDeterminism` and **must** spawn a
+subprocess: every in-process determinism check in this suite passed throughout
+the bug's lifetime, because they construct two objects in one interpreter and
+compare them, which was never the property in doubt.
+
+*Found in the sibling `ReflexArc` repo*, where the identical pattern made two
+runs of one impulse cell return 7/12 and 9/12 success.
+
 ---
 
 ## Prior-art check (run late — a process failure worth recording)

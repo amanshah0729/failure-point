@@ -128,13 +128,14 @@ Two further bugs found here (GR00T's flash-attention "fallback" that did not fal
 
 ## Silent corruption is the recurring theme
 
-Five bugs found while building this, each of which produces wrong numbers instead of an error:
+Six bugs found while building this, each of which produces wrong numbers instead of an error:
 
 1. `set_init_state()` does not make LIBERO reproducible. robosuite's placement sampler draws from global RNG, leaving ~1.8 mean pixel variation between "identical" rollouts.
 2. Scene perturbations applied before `reset()` are silent no-ops, because `reset()` recompiles the model from XML. The measured effect looks small rather than absent, which is the dangerous direction.
 3. Installing the wrong LIBERO package changes what the policy sees. The GitHub LIBERO renders an olive table and green robot; training data has dark wood and a white Franka. The policy is evaluated far out of distribution and nothing reports it.
 4. `n_action_steps` is an unreported inference default worth 27 points of LIBERO success (70% at n=20, 43% at n=50). Two labs quoting results at different settings are not comparable and have no way to notice.
 5. The `reset(seed=...)` bug above.
+6. Seeding perturbation randomness from `hash((axis, seed))`. Python salts string hashing per interpreter, so the stream was constant within a run and different in the next — camera and lighting directions, texture hue, and the *sign* of the brightness shift all changed between invocations. Every in-process determinism test passed the whole time, because they compare two objects inside one interpreter, which was never the property in doubt ([M8](docs/FINDINGS.md)).
 
 Getting official GR00T N1.7 running added seven more blockers, four of which produce a running policy and a plausible wrong number rather than an error ([docs/GROOT_SETUP.md](docs/GROOT_SETUP.md)). Every recovery in the harness is paired with an assertion that raises, because guessing wrong is indistinguishable from success.
 
@@ -248,5 +249,7 @@ The runner derives camera-key mapping, normalization statistics and dtype from t
 ## Reproducibility
 
 Every trial is fully determined by `(suite, task_id, axis, magnitude, seed)`. Given identical inputs the harness produces bit-exact identical rollouts — verified, not assumed. Perturbations derive randomness from both the seed and the axis name, so two axes at the same seed don't draw correlated samples.
+
+That last property was broken until 2026-08-10: the per-axis stream came from `hash((axis, seed))`, which Python salts per interpreter, so perturbation *directions* were re-randomised on every invocation while magnitudes stayed exact. Since each policy is a separate invocation and GR00T runs in a second environment, the four models in Result 1 were compared under perturbations pointing in different directions. The large splits survive as directions; the exact per-cell counts were measured under an uncontrolled difference and are being re-run. Fixed, with regression tests that spawn a subprocess — see [M8](docs/FINDINGS.md).
 
 ~2,000 rollouts logged in `docs/data/` and `runs/`.

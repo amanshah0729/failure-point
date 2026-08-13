@@ -246,3 +246,77 @@ def test_language_hook_raises_when_no_instruction_present():
         TrialRunner._apply_language(
             LanguageDropout(), PerturbationSpec(axis=Axis.LANGUAGE, magnitude=1.0), {}
         )
+
+
+class TestCrossProcessDeterminism:
+    """M8: seeded perturbation streams must survive leaving the interpreter.
+
+    These need a subprocess. `BasePerturbation.rng` was seeded from
+    `hash((axis, seed))`, and Python salts `str.__hash__` per interpreter, so
+    the stream was constant within a process and different in the next. Every
+    in-process determinism check in this suite passed throughout, because they
+    all build two objects inside one interpreter and compare them -- which is
+    exactly the property that was never in doubt.
+
+    A sweep is not one process. It is resumed, it is re-run, and GR00T is
+    evaluated in a second virtual environment.
+    """
+
+    @staticmethod
+    def _elsewhere(expr: str) -> str:
+        import subprocess
+        import sys
+
+        out = subprocess.run(
+            [sys.executable, "-c",
+             "import sys; sys.path.insert(0, 'src')\n"
+             "import numpy as np\n"
+             "from faultline.perturb.base import Axis, PerturbationSpec\n"
+             "from faultline.perturb.scene import CameraPose, Lighting, Texture\n"
+             "from faultline.perturb.sensor import Brightness\n"
+             f"print({expr})"],
+            capture_output=True, text=True, check=True,
+        )
+        return out.stdout.strip()
+
+    def test_builtin_hash_is_salted(self):
+        """Documents the mechanism. If this fails, CPython changed."""
+        import subprocess
+        import sys
+
+        got = subprocess.run([sys.executable, "-c", 'print(hash(("camera", 0)))'],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        assert got != str(hash(("camera", 0)))
+
+    def test_camera_direction_is_stable_across_processes(self):
+        spec = PerturbationSpec(axis=Axis.CAMERA, magnitude=0.5, seed=0)
+        here = np.round(CameraPose().rng(spec).normal(size=3), 10).tolist()
+        there = self._elsewhere(
+            "[round(x, 10) for x in CameraPose().rng("
+            "PerturbationSpec(axis=Axis.CAMERA, magnitude=0.5, seed=0)"
+            ").normal(size=3).tolist()]")
+        assert str(here) == there
+
+    def test_brightness_sign_is_stable_across_processes(self):
+        """The sign decides whether the image is brightened or darkened, so a
+        drifting draw means two policies were compared under opposite
+        perturbations at the same nominal magnitude."""
+        spec = PerturbationSpec(axis=Axis.SENSOR, magnitude=0.5, seed=0)
+        here = Brightness().rng(spec).random() > 0.5
+        there = self._elsewhere(
+            "Brightness().rng(PerturbationSpec("
+            "axis=Axis.SENSOR, magnitude=0.5, seed=0)).random() > 0.5")
+        assert str(here) == there
+
+    @pytest.mark.parametrize("cls", [CameraPose, Lighting, Texture])
+    def test_axes_still_draw_independent_streams(self, cls):
+        """The property the original hash-based seed was reaching for."""
+        p = cls()
+        a = p.rng(PerturbationSpec(axis=p.axis, magnitude=0.5, seed=0)).normal(size=4)
+        b = p.rng(PerturbationSpec(axis=p.axis, magnitude=0.5, seed=1)).normal(size=4)
+        assert not np.allclose(a, b)
+
+    def test_same_spec_repeats_within_a_process(self):
+        spec = PerturbationSpec(axis=Axis.CAMERA, magnitude=0.5, seed=3)
+        assert np.allclose(CameraPose().rng(spec).normal(size=4),
+                           CameraPose().rng(spec).normal(size=4))

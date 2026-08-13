@@ -13,6 +13,7 @@ IsaacLab-Arena as well.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
@@ -134,13 +135,36 @@ class BasePerturbation:
         return f"{self.axis.value} {spec.magnitude:.2f}"
 
     def rng(self, spec: PerturbationSpec) -> np.random.Generator:
-        """Deterministic per-spec randomness.
+        """Deterministic per-spec randomness, stable across processes.
 
         Derived from both the seed and the axis so that two axes at the same
         seed do not draw correlated samples, which would otherwise make
         combined-axis results misleading.
+
+        The digest is deliberate. This was written as
+        `abs(hash((self.axis.value, spec.seed)))`, and Python salts
+        `str.__hash__` per interpreter (PEP 456, default since 3.3), so the
+        stream changed on every invocation. Inside one process everything is
+        consistent, which is why the determinism tests pass; across processes
+        the same `(axis, magnitude, seed)` drew a different perturbation. That
+        reached six axes -- camera pose (rotation axis and shift direction),
+        lighting (sign and direction), texture (hue direction), sensor noise,
+        blur (axis) and brightness, where the draw decides the *sign*, i.e.
+        whether the image is brightened or darkened.
+
+        It mattered most where this harness makes its central claim. Each
+        policy is a separate CLI invocation and GR00T runs in a second virtual
+        environment, so models compared under "identical pipeline, seeds and
+        initial states" were in fact perturbed in different directions. A
+        resumed sweep changed direction mid-sweep for the same reason, which is
+        M3 wearing a different hat.
+
+        blake2b is stable across processes, Python versions and machines. See
+        M8, and `tests/test_perturb.py::TestCrossProcessDeterminism`.
         """
-        return np.random.default_rng(abs(hash((self.axis.value, spec.seed))) % (2**32))
+        payload = f"{self.axis.value}\x1f{spec.seed}".encode("utf-8")
+        digest = hashlib.blake2b(payload, digest_size=4).digest()
+        return np.random.default_rng(int.from_bytes(digest, "little"))
 
     def modify_scene_file(self, path: Path, spec: PerturbationSpec) -> Path:
         return path
