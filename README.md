@@ -108,7 +108,9 @@ Stated plainly, because a reader should not have to reverse-engineer it.
 | VLAs largely ignore the language instruction | **replication** — LIBERO-Plus §4.1 runs the same blank-instruction test; [LIBERO-PRO](https://arxiv.org/abs/2510.03827) corrupts instructions and finds trajectories unchanged |
 | A policy can solve the task with the third-person camera masked | **replication** — LIBERO-Plus §3 runs the same `3rd-black` ablation (43–67% retained) |
 | Perturbation cannot distinguish invariance from non-use | **prior art** — established in interpretability ([perturbation artifacts / OOD confound](https://arxiv.org/abs/2303.01538)); LIBERO-Plus applies the invariance-vs-non-use distinction to VLAs |
-| **Damage and discrimination peak on different axes** | not found in the VLA literature — [F12](docs/FINDINGS.md); the analogous idea (choosing perturbations for discriminative power) exists in ML benchmarking generally |
+| Perturbation benchmarks for VLA robustness | **prior art** — LIBERO-Plus, LIBERO-PRO, [LIBERO-X](https://arxiv.org/abs/2602.06556) |
+| Binary success rate is the wrong evaluation primitive | **prior art, concurrent** — [Beyond Binary Success](https://arxiv.org/abs/2603.13616) (graded metrics + sequential tests), [PhAIL](https://arxiv.org/abs/2605.29710) (time-to-success CDFs on hardware) |
+| **Damage and discrimination peak on different axes** | not found in the VLA literature — [F12](docs/FINDINGS.md). The concurrent work above makes the *estimator* cheaper; this changes the *condition*, at the same estimator |
 | **Independent replication on four unstudied policies** | GR00T N1.7, SmolVLA, ACT and a diffusion policy; LIBERO-Plus/PRO cover OpenVLA, π0/π0.5, Nora, WorldVLA, UniVLA, RIPT-VLA |
 | **Five silent-corruption bugs in the LIBERO/LeRobot stack** | found here; one fix submitted upstream ↓ |
 

@@ -454,6 +454,30 @@ one for ranking policies. The two goals — *stress-testing a policy* and
 distinction does not appear to be made explicitly in the robustness benchmarks
 surveyed here.
 
+**Prior art** (checked 2026-08-10). Three 2026 papers attack the same cost
+problem from the estimator side rather than the condition side:
+
+- **Beyond Binary Success** (arXiv 2603.13616) replaces binary success with
+  graded metrics under a safe anytime-valid sequential test, reporting up to 70%
+  fewer episodes than batch methods and 50% fewer than prior sequential
+  procedures. Their observation that competing policies separate faster on
+  fine-grained task progress than on binary success is F11's point via a
+  different lever.
+- **PhAIL** (arXiv 2605.29710) makes the argument on real hardware — VLA
+  evaluation is "binary success rate at a fixed timeout with N <= 25 rollouts per
+  condition, almost always without confidence intervals or paired statistical
+  comparison" — and proposes a time-to-success CDF as the primitive.
+- **LIBERO-X** (arXiv 2602.06556, RSS 2026) adds a hierarchical perturbation
+  benchmark over spatial, object and instruction shift.
+
+None of the three varies the *condition* to buy power. All change what is
+measured or how it is tested; F12 keeps binary success and the Fisher exact test
+and changes only which perturbation the rollouts are spent under. That is the
+distinction the claim rests on, and it also narrows it: not "binary success is
+the wrong primitive", which is now well covered by others, but "the axis you
+evaluate under is a free parameter worth ~35x in sample efficiency, and the
+field picks it by damage rather than by discrimination."
+
 **Caveats, and they are real.** Six axes and two policies: the correlation
 estimate is badly underpowered and should not be read as establishing
 independence. The direct observation is stronger than the correlation — camera
